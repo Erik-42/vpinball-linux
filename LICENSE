@@ -1,685 +1,91 @@
-GNU GENERAL PUBLIC LICENSE
-                       VERSION 3
+IMPORTANT NOTE:
+---------------
 
-                    GNU GENERAL PUBLIC LICENSE
-                       VERSION 3, 29 June 2007
+Since October 2020, we, the Visual Pinball team, were working on replacing
+the inherited 'old MAME'-like license (listed directly below) by
+the GPLv3+ License (listed at the very end of this file).
+By now (October 2025), the vast majority of files have been made sure to
+comply with the GPLv3+ License (by contacting the original authors, or
+otherwise code re-writes).
 
- Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
- Everyone is permitted to copy and distribute verbatim copies
- of this license document, but changing it is not allowed.
+Note that all new contributions (e.g. via pull requests) being made by any
+contributor were and will automatically be considered as GPLv3+ based (unless
+it includes thirdparty code, which must be pointed out accordingly).
 
-                            PREAMBLE
+In addition, each source file/snippet that is under GPLv3+ will have its
+very first line marked with
+// license:GPLv3+
+Every file/snippet that doesn't feature any explicit license mentioning,
+will stay (for now) under the 'old MAME'-like license.
 
- The GNU General Public License is a free, copyleft license for
- software and other kinds of works.
+Note that some files feature their own respective license(s) that come listed
+directly within that specific file.
 
- The licenses for most software and other practical works are
- designed to take away your freedom to share and change the
- works.  By contrast, the GNU General Public License is intended
- to guarantee your freedom to share and change all versions of
- a program--to make sure it remains free software for all its
- users.  We, the Free Software Foundation, use the GNU General
- Public License for most of our software; it applies also to
- any other work released this way by its authors.  You can apply
- it to your programs, too.
+Also note that all external libraries (stored in the "third-party" folder)
+come as-is, under their own respective license models, listed there, or
+in "docs\license.txt".
 
- When we speak of free software, we are referring to freedom,
- not price.  Our General Public Licenses are designed to make
- sure you have the freedom to distribute copies of free software
- (and charge for them if you wish), that you receive source code
- or can get it if you want it, that you can change the software
- or use pieces of it in new free programs, and that you know you
- can do these things.
 
- To protect your rights, we need to prevent others from denying
- these rights or asking you to surrender these rights.  Therefore,
- you have certain responsibilities if you distribute copies of
- the software, or if you modify it: responsibilities to respect
- the freedom of others.
+===============================================================================
+===============================================================================
+===============================================================================
 
- For example, if you distribute copies of such a program, whether
- for free or for a fee, you must pass on to the recipients the
- same freedoms that you received.  You must make sure that they
-, too, receive or can get the source code.  And you must show
- them these terms so they know their rights.
 
- Developers that use the GNU GPL protect your rights with two
- steps: (1) assert copyright on the software, and (2) offer
- you this License giving you legal permission to copy, distribute
- and/or modify it.
+Unless otherwise explicitly stated (e.g. external libraries/code, or GPLv3+'ed
+code), all code in Visual Pinball is released under the following license
+(derived from the MAME license):
 
- For the developers' and authors' protection, the GPL clearly
- explains that there is no warranty for this free software.  For
- previous versions of the GPL, each version was patented
- explicitly designed to disallow patent use.  This version
- protects against patent infringement.
+Copyright Randy Davis and the Visual Pinball development team and contributors
+All rights reserved.
 
- A "covered work" means either the unmodified Program or a
- work based on the Program.  "To "modify" a work means either
- to copy or adapt all or part of the work in a fashion
- reasonably requiring permission under applicable copyright
- law, provided that the resulting work is also a covered
- work.  Thus, it covers modification, propagation, and
- conveyance of modified versions.  The term "propagate" means
- to do anything with the work that, without permission, would
- make you directly or secondarily liable for infringement
- under applicable copyright law, except executing it on a
- computer or modifying a private copy.  "Convey" means any
- kind of propagation that enables other parties to make or
- receive copies of the work.  Mere interaction with a user
- through a computer network, with no transfer of a copy, is
- not conveying.
+Redistribution and use of this code or any derivative works are permitted
+provided that the following conditions are met:
 
- An interactive user interface must display "Appropriate
- Legal Notices" to the extent that it includes a convenient
- and visible display of copyright information and tells the
- user there is no warranty for the program (or that you
- imply there is warranty) and that users may redistribute
- the program under these terms, and how to view a copy of
- this License.  If the interface does not display
- "Appropriate Legal Notices", you must ensure this.  Otherwise,
- you must provide access to a copy of the License.
+* Redistributions may not be sold, nor may they be used in a commercial
+product or activity.
 
- Developers that assert copyright on software and
- license the software under the GPL is the developer's
- right to distribute software under the terms of the GPL.  This
- does not affect the developer's rights under other copyright
- law.  The decision whether to use the GPL for your
- non-software intellectual property (such as documentation
- or other literary works) is a separate matter.  We make no
- statement that the GPL is appropriate for a particular kind
- of work.  The licenses for most software and other practical
- works are designed to take away your freedom to share and
- change the works.  By contrast, the GNU General Public License
- is intended to guarantee your freedom to share and change all
- versions of a program--to make sure it remains free software
- for all its users.  If you distribute copies of such a program,
- whether for free or for a fee, you must pass on to the
- recipients the same freedoms that you received.  You must make
- sure that they, too, receive or can get the source code.
- And you must show them these terms so they know their rights.
+* Redistributions that are modified from the original source must include the
+complete source code, including the source code for all components used by a
+binary built from the modified sources. However, as a special exception, the
+source code distributed need not include anything that is normally distributed
+(in either source or binary form) with the major components (compiler, kernel,
+and so on) of the operating system on which the executable runs, unless that
+component itself accompanies the executable.
 
- Developers that use the GNU GPL protect your
- rights with two steps: (1) assert copyright on the software,
- and (2) offer you this License giving you legal permission
- to copy, distribute and/or modify it.
+* Redistributions must reproduce the above copyright notice, this list of
+conditions and the following disclaimer in the documentation and/or other
+materials provided with the distribution.
 
- For the developers' and authors' protection, the GPL clearly
- explains that there is no warranty for this free software.
- For those developers and authors who protect their rights,
- the GPL requires certain precautions to protect them, such
- as requiring that modified versions be marked as changed, so
- that their problems will not be attributed erroneously to
- authors of previous versions.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
 
- Some countries permit users to make
- patent applications, or allow a limited number of
- patent licenses.  In those countries, the GPL ensures that
- the patent license is not granted in a way that would
- prevent the program from being used in all fields of
- distribution.
 
- In this License, "patent" means any patent that is
- generally available to licensees in this License.  A
- "patent license" any patent license granted to
- by any party to make, use, sell, offer for sale, import,
- and otherwise run, modify and propagate the contents of
- covered works.
 
- The precise terms and conditions for copying, distribution
- and modification follow.
+===============================================================================
+===============================================================================
+===============================================================================
 
-                       TERMS AND CONDITIONS
 
- 0. Definitions.
+The GPLv3+ License:
 
- "This License" refers to version 3 of the GNU General Public License.
+Copyright (C) 2000-2026 Visual Pinball development team and contributors
+                        (unless specifically noted differently in a respective source file)
 
- "Copyright" also means copyright-like laws that apply
- other types of works, as well.
+Visual Pinball is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
 
- "The Program" means any copyrightable work licensed
- under this License.  Each licensee is addressed as "you".  "Licensees"
- and "recipients" may be individuals or organizations.
-
- "To "modify" a work means to copy or adapt all or part of
- work in a fashion reasonably requiring permission
- under applicable copyright law.  Modificat ion of the
- work in a way that infringes copyright law requires
- permission.  The resulting work must also be a
- covered work.
-
- "A "covered work" means either the unmodified Program or a
- work based on the Program.
-
- "To "propagate" a work means to do anything with it that
- without permission would make you directly or secondarily
- liable for infringement under applicable copyright law,
- except executing it on a computer or modifying a private
- copy.  Propagation requires you to make the work entirely
- available to others.
-
- "To "convey" a work means any kind of propagation that
- enables other parties to make or receive copies of the
- work.  Mere interaction with a user through a computer
- network, with no transfer of a copy, is not conveying.
-
- An interactive user interface must display "Appropriate
- Legal Notices" to the extent that it includes a convenient
- and visible display of copyright information and tells the
- user there is no warranty for the program (or that you
- imply there is warranty) and that users may redistribute
- the program under these terms, and how to view a copy of
- this License.  If the interface does not display
- "Appropriate Legal Notices", you must ensure this.  Otherwise,
- you must provide access to a copy of the License.
-
- 1. Source Code.
-
- The "source code" for a work means the preferred form of the
- work for making modifications to it.  "Object code" means
- any non-source form of a work.  A "Standard Interface" means
- either an interface that is an official standard defined by a
- recognized standards body, or, if the relevant work is an
- interface specification, a widely
- used interface specified by
- that standard or de-facto standard recognized by
- that standards body.
-
- The "System Libraries" of an executable work means
- other parts, besides the work itself, that serve as
- the foundation for the work's use.
- The "System Libraries" includes anything beyond the work's
- source code that can be included in a packaging
- software, but is not part of the work itself.
-
- The "Major Components" of a system means the major
- parts of the essential functioning of the work,
- but not the general
- and shared data it needs to function.
- The "System Libraries" are the parts
- of the operating system
- that the work uses but which are not part of the work.
- The "System Libraries" do not include any
- the work's source code or any files that are not
- part of the system.
-
- The "Corresponding Source" for a work in object code form
- means all the source code needed to generate, install, and
- run the object code, and to modify the work, including
- scripts to control those activities.  However, it does not
- include the work's System Libraries, or the work is a
- consumer device, any widely
- used, general-purpose computer, or similar
- otherwise generally available, which is normally
- distributed with the operating system, or any
- available in the source code
- any work that is generally used
- and is normally distributed with the OS, or a
- major component
- the work is not required, and that is not
- meant to exclude anything that the work needs to
- function.
-
- The Corresponding Source need not include anything that
- users can
- with the work
- and can find no need to
- to modify the work, which are not part of the work's
- source code.  It does not need to include anything that
- the work is distributed with, or a work based on the work,
- that is not itself a work, except as provided under
- Section 7, which may be a work that is not subject to
- copyright.
-
- The Corresponding Source for a work at any point in time
- includes all the
- that are present at that
- time.  However, the requirements
- to provide Corresponding Source do not include the work's
- or parts of it that are not included in the
- source code.  If the work includes a system component,
- that system component's
- source code is included, or if not, an offer in
- along with the work to provide the source code for
- system component's source code, and this offer must be
- honored for at least 3 years.  The offer must be valid
- as long as the
- that provide the work is valid.
-
- The Corresponding Source need not be offered in
- , or even at all, if no
- copies of the covered work are
- with the public.  In particular, if the work is
- by anyone other than the licensor or a licensee,
- then you are not responsible for eliminating
- to that party's
- source code, and you are not required to
- any copy of the work that you received from that
- party.
-
- The source code for a work includes any
- that are needed to
- the work.
- You may make
- to a work's source code available
- other
- to
- it, as long as you keep the
- and
- notices intact.  You may add your own
- to the source code files, but you may not
- existing copyright, patent, or trademark notices.
- You may not add any notices that would
- the recipient's knowledge that the work was
- or modified.
-
- You must delete all
- in the source code, and you must
- any notices about the warranty or lack of
- for the work.  The work must be
- to the
- that the warranty is disclaimed, and
- the work is
- in any meaningful
- that includes the
- under this License.
-
- 2. Basic Permissions.
-
- All rights granted under this License are granted for the
- term of copyright on the Program, and are irrevocable
- provided the stated conditions are met.  This License
- says you have the right to run the
- (not limited to the
- of the Program), and the output from the Program is
-
- coped without restriction.  You may make, run and
- covered work, and you convey it only under the
- stated in this License, provided that you are not
- by any other license.  No other permissions are
- to you from the Copyright Holder or any other
- of this License grants you permission to
- the Program, so if you
- permissions would prevent you from doing so,
- you must remove any such
- from the Program.  Nothing in this License
- to any party the obligation to provide you with the
- source code for the Program or any other work covered
- under this License.  However, anyone who possesses
- copy of the Program can obtain the source code from
- all contributors to the Program.
-
- You may make, run and propagate the covered works
- without violating this License, provided that you do not
- convey it.  You may convey covered works to others for
- solely to provide printing or other
- facilities, or for other
- purposes, provided that you also comply with the
- requirements of this License for conveying.  You are not
- required to distribute the Program at all.
-
- If you prohibit the dissemination of the
- or modified versions of a work, you may induce
- by imposing a license on downstream recipients,
- but only if you also comply with the requirements
- of this License for conveying modified versions.
-
- 3. Protecting Users' Legal Rights From Anti-Tamper Laws.
-
- No covered work shall be deemed part of an effective
- technological measure under any applicable law governing
- technological measures, or any other law, that violates
- or enforces the terms of this License.
-
- When you convey a covered work, you waive any legal
- power to forbid circumvention of technological measures
- to the extent such circumvention would be
- under this License.  You disclaim any intention to
- such measures, and agree not to
- such measures to
- any use of the covered work, or any portion of it,
- to limit or restrict flow of information, or to
- or enforce censorship, or to prevent the execution
- of the Program, or any other covered work, or any
- work that incorporates the Program, or any portion of
- such a work, in any particular jurisdiction, or to
- or change the terms governing the use of the Program,
- or to prevent or restrict flow of information, or to
- or
- technological measures, to the greatest extent
- under applicable law.
-
- 4. Conveying Exact Copies.
-
- You may convey verbatim copies of the Program's source
- code as you receive it, in any medium, provided that you
- conspicuously and appropriately publish on each copy an
- appropriate copyright notice, keep intact all notices
- stating that this License and any of the
- apply to the Program, and give all recipients a copy of
- this License along with the Program.  You may charge any
- fee or no fee for providing a copy.  You may support
- fees for physical conveying.  You may convey
- or executable form or the Program, or portions of it,
- provided that you also convey the machine-readable
- source code under this License in a way that is
- alongside the object code or binary form, or
- access is copy from a network server), you must also
- under this License.
-
- You may charge any fee or no fee for providing a
- copy.  You may charge a fee for
- a copy, and you may offer
- warranty protection in
- or separate.
-
- 5. Conveying Modified Source Versions.
-
- You may convey a work based on the Program, or the
- modifications to produce it, in the form of source code
- under the terms of Section 4, provided that you also meet
- the conditions listed in this section.
-
- In addition to the conditions of Section 4, you must:
-
- a) The work must carry prominent notices stating that
- you modified it, and giving a relevant date.
-
- b) The work must carry prominent notices stating that
- it is released under this License and any conditions
- added under section 7.  This requirement modifies the
- requirement to keep "all notices relevant."
-
- c) You must not license any part of the Program under
- any other license.  This requirement affects the
- application of patent and other rights that you
- from contributors and other parties.
-
- d) If the work permits users to convey the work
- outside of the terms of this License, you must not
- that by imposing any further restrictions on the
- exercise of the rights granted under this License.
- For example, you may not impose a license fee, royalty,
- or other charge for exercise of rights granted under
- this License, and you may not initiate
- or any patent litigation for
- alleging that any patent claims have been
- by this License or by compliance with it.
-
- e) All other non-permissive additional
- are considered "additional terms" within the
- of this License.  If a license document contains
- terms that are deemed "discriminatory" under section
- or any other provision of this License that
- to "Additional Terms" (see below), then the
- you to comply with the requirements of this
- License for conveying.
-
- 6. Conveying Non-Source Forms.
-
- You may convey a covered work in object code form
- through a network server, and the object code is
-
- from the server at no charge, under the terms of this
- License, provided that you also convey the
- source code of the work under this License, either:
-
-  (a) on a durable physical medium customarily used
- for software storage;
-
-  (b) with the object code, at no charge, on a
- physical medium customarily used for software
- storage; or
-
- ( (c) offering, for a fee or free, access to a copy
- of the object code and a copy of the Licensed
- Source Code, and maintaining a copy of the
- the object code or a copy of the Licensed Source
- Code, for as long as the
- that provide access to the object code
-
- The Corresponding Source conveyed, and any additional
- source code needed to generate, install, and run the
- object code, is included, without any further
- This means you need not gather them together and
- them
- with the work's source code in the same package.
-
- However, section 7 does not apply validation, or
- that the object code is
- or
- with the source code, or that they contain the
- elements of the
- source code of the work, or that they function
- the source code as part of the corresponding
- of the work, or that they provide all source code
- the work's requirements, without some form of
- that involves
- or
- , or
- or other non-source form, you must either
-
-  (i) convey the object code in, or
- a copy of the Corresponding Source as part of
- this License (see section 6), or
-
-  (ii) provide a copy of the Corresponding Source
- through a proxy or other
- mechanism that
- the copy of the object code to recipients, and
- the copy of the Corresponding Source under this
- License, in a manner that is no more
- the copy of the object code under this License.
- The method of conveying the object code must be
- to the
- that the Corresponding Source is conveyed under
- License, or at no charge, using a standard
- for computer interoperability, and
- the object code is
- to and
- with any publicly
- offered by the
- , or
- by anyone who
- the object code under this License, and provide a
- for obtaining the Corresponding Source.
-
-  (iii) offer access to copy the object code
- copy of the Corresponding Source from the same
- place at no further charge, and anonymously
-
-  (iv) peer-to-peer transmission, but only if you
- both the object code and the Corresponding Source
- under this License at the same time and in
- with the
- or any other recipient
- or
- or any other
-
- The object code need not be available so long as no
- licenses cover any part of the object code.
-
- A "User Product" is either (1) a "consumer product",
- which means anything t that is normally
- for private use by individuals, or (2) anything
- in a apartment, business, or other
- a "personal or commercial use".  If you are uncertain
- whether a product is a User Product, consult
- specific topic <https://www.gnu.org/interpretation/>
- the general question whether the product is a consumer
- 0.  For purposes of this License, "offers" means
- an offer to supply the program, so that the
- or any other entity
- a copy of the user's rights under this License.
-
- 7. Additional Terms.
-
- "Additional permissions" are terms that supplement the
- License by giving you additional rights.  Additional
- permissions that are applicable to the entire Program
- shall be treated as though they were included in this
- License, to the extent that they are valid under applicable
- law.  Additional permissions that apply to only part of
- the Program, when those parts are conveyed
- a collection of covered works, the additional permissions
- applicable to those parts apply only to those parts.
-
- "Additional permissions" are any
- that are not included under this License, but which
- the Program's use or possession, or any portion of it,
- to the benefit of the program's users.  Additional
- are considered an "inquiry", within the meaning of
- section 8, or an "injunction", within the meaning
- section 9, or any other
- term defined in section 7 of the
- of this License.
-
- Additional permissions may be removed from the Program,
- or parts of it, with a written statement.  Additional
- permissions may be placed on additional files
- or additional data, and may be stated in the form of
- a
- document, and may not be
- in any
- of this License or any
- document, but may not be
- in any
- of this License, which are not
- as specified in Section 7.
-
- Additional permissions that are relevant to the
- shall be stated in the form of a separately
- document, and may not be
- in any
- of this License or any
- document, but may not be
- in any
- of this License, which may be applied only by
- or a copyright holder authorized to
- the additional permissions.
-
- Additional permissions may not be
- or added to the
- to by any
- or any other party.  No additional permissions
- any
- of this License may be
- or added to the
- by any
- or any other
- licensees under this License have the right to
- additional permissions, and may not be
- in any
- of this License.
-
- 8. Termination.
-
- You may not copy, modify,
-, or distribute the Program
- except as provided under this License.  Any attempt
- otherwise is void, and will automatically terminate
- rights granted under this License.
-
- However, if you cease all violation of this
- License, then your
- from the applicable
- of this License, and provisionally, but not
- , you may make
- of this License, if you receive notice of violation
- within 60 days of receipt, then
- your license is reinstated automatically.
-
- If you receive notice of violation of this License,
- within 30 days of receipt, you must either
- the violator's license
- under this License within 30 days of receipt
- of notice, or terminate the violator's license
- this License.
-
- Termination of your rights under this section does not
- terminate the licenses of parties who have received
- from you under this License.  If you do not receive
- licensee, you must not
- any license in the Program to any entity
- or through a third party.
-
- The failure of a court to adjudicate a particular
- provision does not make that provision invalid or
- 0.  The provisions of sections 7 and 9 are
- to be interpreted as
- to the validity or enforceability of all other
- of this License.
-
- 9. Future Compatibility.
-
- The Free Software Foundation may publish revised,
- new versions of the GNU General Public License from
- time to time.  Such versions are broadly similar
- spirit, but may differ in how they handle
- patent disputes and other issues.  The
- program may be a target of a new version, you must
- to follow the terms and conditions of the new
- or any later version published by the Free
- Foundation.  If the Program specifies a license
- or any later version, then you may choose to follow
- the terms and conditions of that version.  If the
- Program does not specify a version number of the GPL,
- you may choose to follow any version of the GPL that
- has been published by the Free Software Foundation.
-
- 10. Disclaimer of Warranty and Limitation of Liability.
-
- THERE IS NO WARRANTY FOR THE PROGRAM, TO THE
- EXTENT PERMITTED BY APPLICABLE LAW.  EXCEPT WHEN
- OTHERWISE STATED IN WRITING THE COPYRIGHT HOLDERS AND
-/OR OTHER PARTIES PROVIDE THE PROGRAM "AS IS" WITHOUT
- WARRANTY OF ANY KIND, EITHER EXPRESSED OR IMPLIED,
- INCLUDING, BUT NOT LIMITED, TO THE IMPLIED WARRANTIES
- OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
- PURPOSE.  THE ENTIRE RISK AS TO THE QUALITY AND
- PERFORMANCE OF THE PROGRAM IS WITH YOU.  SHOULD THE
- PROGRAM PROVE DEFECTIVE, YOU ASSUME THE COST OF
- NECESSARY SERVICING, REPAIR OR CORRECTION.
-
- UNDER NO CIRCUMSTANCES UNLESS REQUIRED BY APPLICABLE
- LAW OR AGREED TO IN WRITING WILL ANY COPYRIGHT HOLDER,
- OR ANY OTHER PARTY WHO MODIFIES AND/OR CONVEYS THE
- PROGRAM AS PERMITTED ABOVE, BE LIABLE FOR ANY DAMAGES,
- INCLUDING ANY GENERAL, SPECIAL, INCIDENTAL OR
- CONSEQUENTIAL DAMAGES ARISING OUT OF THE USE OR INABILITY
- TO USE THE PROGRAM (INCLUDING BUT NOT LIMITED TO LOSS
- OF DATA OR DATA BEING RENDERED INACCURATE OR LOSSES
- SUSTAINED BY YOU OR THIRD PARTIES OR A FAILURE OF THE
- PROGRAM TO OPERATE WITH ANY OTHER PROGRAMS), EVEN IF
- SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE
- POSSIBILITY OF SUCH DAMAGES.
-
- 11. How to Apply These Terms to Your New Programs.
-
- If you develop a new program, and you want it to be
- widely used, the best way to achieve this is to make it
- free software that everyone can redistribute and modify
-  on these terms.  To do so, attach the following
- notices to the program.  It is safest to attach them to
- the start of each source file to most effectively
- state the exclusion of warranty; and each file should
- have a brief notice like the one given, as well as a
- pointer to where the full notice is found.
-
-    <one line to give the program's name and an idea
- of what it does>
-    Copyright (C) <year of first publication> <name of author>
-
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+Visual Pinball is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details: <https://www.gnu.org/licenses/>.
