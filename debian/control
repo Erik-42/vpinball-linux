@@ -1,0 +1,65 @@
+Source: vpinball
+Section: games
+Priority: optional
+Maintainer: Erik <erik@users.noreply.github.com>
+Build-Depends: debhelper (>= 13), cmake, pkg-config, gcc, g++, make,
+                 libgl1-mesa-dev, libglu1-mesa-dev, libx11-dev, libxext-dev,
+                 libxrandr-dev, libxinerama-dev, libxcursor-dev, libxi-dev,
+                 libxss-dev, libxtst-dev, libxkbcommon-dev, libxkbcommon-x11-dev,
+                 libasound2-dev, libpulse-dev, libopenal-dev,
+                 libhidapi-dev, libusb-1.0-0-dev,
+                 libudev-dev, libdrm-dev, libgbm-dev, libwayland-dev,
+                 libegl-dev, mesa-vulkan-drivers, libgles2-mesa-dev,
+                 libcurl4-openssl-dev, nlohmann-json3-dev
+Standards-Version: 4.6.2
+Homepage: https://github.com/vpinball/vpinball
+Vcs-Git: https://github.com/vpinball/vpinball.git
+Vcs-Browser: https://github.com/vpinball/vpinball
+
+Package: vpinball
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libgl1, libglx0,
+         libopenal1,
+         libx11-6, libxext6, libxrandr2, libxinerama1,
+         libxcursor1, libxi6, libxss1, libxtst6,
+         libxkbcommon0, libasound2,
+         libhidapi-0,
+         libudev1, libdrm2, libgbm1, libwayland-client0,
+         libegl1,
+         libglx-mesa0, mesa-vulkan-drivers,
+         libcurl4
+Recommends: vpinball-tables, vpinball-docs
+Conflicts: vpinball-legacy
+Description: Visual Pinball X - Pinball simulator
+ Visual Pinball X is an open source pinball table editor and simulator.
+ It simulates pinball table physics and renders the table with OpenGL.
+ Features include:
+  - Pinball table physics simulation
+  - Multiple rendering backends (OpenGL, bgfx)
+  - VR/XR support with OpenXR
+  - Plugin system for DMD, backglass, AI assistant, and other displays
+  - Table logic controlled via Visual Basic Script
+  - Emulation of real pinball machines via PinMAME
+  - AI Assistant plugin for table generation and analysis
+ .
+ This package includes the main application, necessary libraries,
+ and the IA Assistant plugin for AI-powered table creation.
+ .
+ Tables are available from community repositories.
+
+Package: vpinball-common
+Architecture: all
+Depends: ${misc:Depends}, libcurl4, nlohmann-json3
+Description: Common files for Visual Pinball X
+ Architecture-independent files for Visual Pinball X, including:
+  - Documentation including IA Assistant plugin guide
+  - Default configuration files for AI providers
+  - Desktop integration files
+  - Example configurations for AI API keys
+
+Package: vpinball-dbg
+Section: debug
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, vpinball (= ${binary:Version})
+Description: Debug symbols for Visual Pinball X
+ Automatic debugging symbols for the vpinball package.

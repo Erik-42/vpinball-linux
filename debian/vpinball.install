@@ -1,0 +1,12 @@
+build/VPinballX_BGFX
+build/VPinballX_GL
+*.so
+*.so.*
+plugins/iaassistant/*.so
+plugins/iaassistant/*.so.*
+plugins/iaassistant/*.dylib
+plugins/iaassistant/plugin.cfg
+assets/*
+scripts/*
+docs/*
+debian/iaassistant.conf.example
