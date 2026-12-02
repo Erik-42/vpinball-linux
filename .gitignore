@@ -28,6 +28,14 @@ tools/cmake
 tools/cpack
 tools/ctest
 tools/*.tgz
+tools/appimagetool-*.AppImage
+tools/squashfs-root/
+
+# Community / local tables (often >100MB, blocked by GitHub)
+tables/*.vpx
+tables/*.VPX
+*.AppImage
+*.deb
 
 [Dd]ebug/x64/
 [Dd]ebugPublic/x64/

@@ -74,7 +74,19 @@ Désinstaller :
 sudo apt remove vpinball
 ```
 
-## 5. Paquet .deb (via dpkg-buildpackage)
+## 5. AppImage
+
+```bash
+./scripts/make-appimage.sh
+chmod +x dist/VPinballX-*.AppImage
+./dist/VPinballX-*.AppImage
+./dist/VPinballX-*.AppImage -LiveEdit
+./dist/VPinballX-*.AppImage -Play /chemin/table.vpx
+```
+
+Aucune installation système. Compatible la plupart des distros Linux amd64.
+
+## 6. Paquet .deb (via dpkg-buildpackage)
 
 Nécessite les deps installées + `third-party` construit :
 

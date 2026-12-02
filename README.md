@@ -79,6 +79,14 @@ Cela installe sous `${INSTALL_PREFIX:-/usr/local}` :
 - `/bin/vpinball` : lien symbolique
 - menus `.desktop` + icônes utilisateur
 
+### AppImage
+
+```bash
+./scripts/make-appimage.sh
+chmod +x dist/VPinballX-*.AppImage
+./dist/VPinballX-*.AppImage
+```
+
 ### Paquet .deb
 
 Rapide (depuis le portable) :

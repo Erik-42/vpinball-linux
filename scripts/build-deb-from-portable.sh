@@ -41,6 +41,7 @@ echo "Packaging ${PKG_NAME} from ${PORTABLE_DIR}"
 cp -a "${PORTABLE_DIR}/${BINARY_NAME}" "${STAGE}/usr/lib/vpinball/"
 ln -sfn "${BINARY_NAME}" "${STAGE}/usr/lib/vpinball/vpinball"
 ln -sfn "../lib/vpinball/vpinball" "${STAGE}/usr/bin/vpinball"
+install -Dm755 "${ROOT}/scripts/vpinball-play.sh" "${STAGE}/usr/bin/vpinball-play"
 
 shopt -s nullglob
 for lib in \
@@ -89,7 +90,7 @@ Architecture: ${ARCH}
 Maintainer: Erik <erik@users.noreply.github.com>
 Installed-Size: ${INSTALLED_SIZE}
 Depends: libgl1, libegl1, libx11-6, libxext6, libxrandr2, libxinerama1, libxcursor1, libxi6, libxkbcommon0, libudev1, libdrm2, libgbm1, libwayland-client0
-Recommends: mesa-vulkan-drivers
+Recommends: mesa-vulkan-drivers, zenity | kdialog | yad
 Homepage: https://github.com/Erik-42/vpinball-linux
 Description: Visual Pinball X - pinball simulator (base)
  Visual Pinball X base application for Linux (BGFX).
@@ -126,6 +127,7 @@ chmod 0755 "${STAGE}/DEBIAN/postrm"
 find "${STAGE}/usr" -type d -exec chmod 0755 {} +
 find "${STAGE}/usr" -type f -exec chmod 0644 {} +
 chmod 0755 "${STAGE}/usr/lib/vpinball/${BINARY_NAME}"
+chmod 0755 "${STAGE}/usr/bin/vpinball-play"
 find "${STAGE}/usr/lib/vpinball" -maxdepth 1 -type f -name 'lib*.so*' -exec chmod 0755 {} +
 
 DEB_PATH="${OUT_DIR}/${PKG_NAME}.deb"

@@ -801,6 +801,11 @@ elseif(PLATFORM STREQUAL "linux")
       endif()
    endforeach()
 
+   install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/vpinball-play.sh"
+      DESTINATION "${CMAKE_INSTALL_BINDIR}"
+      RENAME vpinball-play
+   )
+
    install(FILES
       "${CMAKE_SOURCE_DIR}/apps/linux/vpinball.desktop"
       "${CMAKE_SOURCE_DIR}/apps/linux/vpinball-editor.desktop"

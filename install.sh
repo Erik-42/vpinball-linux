@@ -74,6 +74,7 @@ sudo mkdir -p "${LIB_DIR}" "${BIN_DIR}"
 sudo install -Dm755 "${BINARY_SRC}" "${LIB_DIR}/${BINARY_NAME}"
 sudo ln -sfn "${BINARY_NAME}" "${LIB_DIR}/vpinball"
 sudo ln -sfn "../lib/vpinball/vpinball" "${BIN_DIR}/vpinball"
+sudo install -Dm755 "${SCRIPT_DIR}/scripts/vpinball-play.sh" "${BIN_DIR}/vpinball-play"
 
 # Bundled runtime libs (same directory as binary for $ORIGIN)
 shopt -s nullglob
@@ -138,5 +139,6 @@ echo
 echo "Installation terminée."
 echo "  Commande : vpinball"
 echo "  Éditeur  : vpinball -LiveEdit"
+echo "  Jouer    : vpinball-play   (sélecteur de table)"
 echo "  Jouer    : vpinball -Play /chemin/table.vpx"
 echo "  Fichiers : ${LIB_DIR}"
