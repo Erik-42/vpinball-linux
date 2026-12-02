@@ -1,0 +1,33 @@
+{
+  "$type": "decal",
+  "center": {
+    "x": 220.0,
+    "y": 2038.0
+  },
+  "ui_locked": false,
+  "ui_visible": true,
+  "legacy_layer": 2,
+  "named_layer": "Main_Layout",
+  "part_group": "Main_Layout",
+  "desktop_backdrop": false,
+  "color": 65535,
+  "font": {
+    "name": "Liberation Sans",
+    "size": 160000,
+    "weight": 700,
+    "charset": 0,
+    "italic": false,
+    "underline": false,
+    "strikethrough": false
+  },
+  "height": 36.0,
+  "image": "",
+  "material": "Plastic with an image",
+  "rotation": 0.0,
+  "sizing_type": 2,
+  "surface": "ApronCardSx",
+  "text": "SCORE  0",
+  "type": 0,
+  "vertical_text": false,
+  "width": 200.0
+}

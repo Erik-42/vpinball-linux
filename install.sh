@@ -56,13 +56,21 @@ echo "Binaire source: ${BINARY_SRC}"
 
 # Prefer assets/scripts next to the binary (post-build layout), else source tree.
 ASSETS_SRC="${BINARY_DIR}/assets"
-SCRIPTS_SRC="${BINARY_DIR}/scripts"
 DOCS_SRC="${BINARY_DIR}/docs"
+if [[ -d "${SCRIPT_DIR}/src/scripts" ]]; then
+   SCRIPTS_SRC="${SCRIPT_DIR}/src/scripts"
+elif [[ -d "${BINARY_DIR}/scripts" ]]; then
+   SCRIPTS_SRC="${BINARY_DIR}/scripts"
+else
+   SCRIPTS_SRC="${SCRIPT_DIR}/scripts"
+fi
 [[ -d "${ASSETS_SRC}" ]] || ASSETS_SRC="${SCRIPT_DIR}/src/assets"
 [[ -d "${ASSETS_SRC}" ]] || ASSETS_SRC="${SCRIPT_DIR}/assets"
-[[ -d "${SCRIPTS_SRC}" ]] || SCRIPTS_SRC="${SCRIPT_DIR}/src/scripts"
-[[ -d "${SCRIPTS_SRC}" ]] || SCRIPTS_SRC="${SCRIPT_DIR}/scripts"
 [[ -d "${DOCS_SRC}" ]] || DOCS_SRC="${SCRIPT_DIR}/docs"
+PLUGINS_SRC="${BINARY_DIR}/plugins"
+if [[ ! -d "${PLUGINS_SRC}" ]] || ! compgen -G "${PLUGINS_SRC}/*/plugin-*.so" >/dev/null; then
+   PLUGINS_SRC="${SCRIPT_DIR}/plugins"
+fi
 
 if [[ ! -d "${ASSETS_SRC}" || ! -d "${SCRIPTS_SRC}" ]]; then
    echo "Erreur: dossiers assets/ et scripts/ requis à côté du binaire ou dans le dépôt."
@@ -97,13 +105,43 @@ else
 fi
 shopt -u nullglob
 
-echo "Copie assets / scripts / docs..."
+echo "Copie assets / scripts / plugins / docs / music / tables..."
 sudo mkdir -p "${LIB_DIR}/assets" "${LIB_DIR}/scripts"
 sudo cp -a "${ASSETS_SRC}/." "${LIB_DIR}/assets/"
-sudo cp -a "${SCRIPTS_SRC}/." "${LIB_DIR}/scripts/"
-if [[ -d "${DOCS_SRC}" ]]; then
+if compgen -G "${SCRIPTS_SRC}/*.vbs" >/dev/null; then
+   sudo cp -a "${SCRIPTS_SRC}/"*.vbs "${LIB_DIR}/scripts/"
+else
+   sudo cp -a "${SCRIPTS_SRC}/." "${LIB_DIR}/scripts/"
+fi
+PLUGINS_BUNDLE_SRC="${SCRIPT_DIR}/plugins"
+[[ -d "${PLUGINS_BUNDLE_SRC}" ]] || PLUGINS_BUNDLE_SRC="${PLUGINS_SRC}"
+if [[ -d "${PLUGINS_BUNDLE_SRC}" ]]; then
+   sudo bash "${SCRIPT_DIR}/scripts/bundle-plugins.sh" "${LIB_DIR}/plugins" "${PLUGINS_BUNDLE_SRC}"
+fi
+DOCS_BUNDLE_SRC="${SCRIPT_DIR}/docs"
+[[ -d "${DOCS_BUNDLE_SRC}" ]] || DOCS_BUNDLE_SRC="${DOCS_SRC}"
+if [[ -d "${DOCS_BUNDLE_SRC}" ]]; then
    sudo mkdir -p "${LIB_DIR}/docs"
-   sudo cp -a "${DOCS_SRC}/." "${LIB_DIR}/docs/"
+   sudo cp -a "${DOCS_BUNDLE_SRC}/." "${LIB_DIR}/docs/"
+fi
+if [[ -f "${SCRIPT_DIR}/scripts/vpinball-help.txt" ]]; then
+   sudo install -Dm644 "${SCRIPT_DIR}/scripts/vpinball-help.txt" "${LIB_DIR}/docs/vpinball-help.txt"
+fi
+if [[ -d "${SCRIPT_DIR}/music" ]]; then
+   sudo mkdir -p "${LIB_DIR}/music"
+   sudo cp -a "${SCRIPT_DIR}/music/." "${LIB_DIR}/music/"
+fi
+if [[ -d "${SCRIPT_DIR}/tables" ]]; then
+   sudo mkdir -p "${LIB_DIR}/tables"
+   if command -v rsync >/dev/null 2>&1; then
+      sudo rsync -a --exclude 'cache/' --exclude '*/cache/' "${SCRIPT_DIR}/tables/" "${LIB_DIR}/tables/"
+   else
+      sudo cp -a "${SCRIPT_DIR}/tables/." "${LIB_DIR}/tables/"
+      sudo rm -rf "${LIB_DIR}/tables/cache" "${LIB_DIR}/tables/"*/cache 2>/dev/null || true
+   fi
+elif [[ -d "${BINARY_DIR}/tables" ]]; then
+   sudo mkdir -p "${LIB_DIR}/tables"
+   sudo cp -a "${BINARY_DIR}/tables/." "${LIB_DIR}/tables/"
 fi
 
 echo "Raccourcis menu..."

@@ -1,16 +1,15 @@
-# Installation Linux (application de base)
+# Installation Linux
 
-Ce document couvre uniquement l’application Visual Pinball X sous Linux.
-Les plugins (PinMAME, DMD, B2S, IA Assistant, etc.) seront traités ensuite.
+Ce document couvre Visual Pinball X sous Linux (app + scripts VBS + plugins).
 
 ## Principe important
 
 Le binaire Linux utilise :
 
 - `RPATH=$ORIGIN` pour les bibliothèques embarquées
-- `SDL_GetBasePath()` pour trouver `assets/`, `scripts/` et `docs/`
+- `SDL_GetBasePath()` pour trouver `assets/`, `scripts/`, `plugins/` et `docs/`
 
-Donc **binaire, libs, assets et scripts doivent rester dans le même dossier**.
+Donc **binaire, libs, assets, scripts, plugins et music doivent rester dans le même dossier**.
 
 Layout cible :
 
@@ -20,9 +19,13 @@ Layout cible :
   vpinball -> VPinballX_BGFX      # nom stable
   libSDL3.so* / libbgfx.so / ...
   assets/
-  scripts/
+  scripts/                        # Controller.vbs, core.vbs, …
+  plugins/                        # PinMAME, B2S, FlexDMD, DOF, PUP, Serum, …
+  music/                          # musiques partagées (PlayMusic)
   docs/
+  tables/
 /usr/local/bin/vpinball -> ../lib/vpinball/vpinball
+/usr/local/bin/vpinball-play      # aide + choix de table
 ```
 
 ## 1. Dépendances système
@@ -96,13 +99,16 @@ sudo dpkg -i ../vpinball_*.deb ../vpinball-common_*.deb
 sudo apt-get install -f
 ```
 
-## Lancement
+## Lancer
 
 ```bash
-vpinball
+vpinball-play                 # aide + choix parmi les tables fournies
 vpinball -LiveEdit
 vpinball -Play /chemin/vers/table.vpx
 ```
+
+Les tables embarquées sont dans `/usr/lib/vpinball/tables/` (`.deb`)
+ou `…/usr/lib/vpinball/tables/` (AppImage).
 
 ## Chemins utilisateur
 
@@ -128,3 +134,14 @@ ldd "$(readlink -f "$(which vpinball)")"
 Si VPX démarre mais se plaint d’assets absents, l’install a probablement
 copié seulement le binaire dans `/usr/bin`. Réinstallez avec `./install.sh`
 ou le paquet `.deb` pour restaurer le layout complet.
+
+## VPinMAME / PinUP / XDMD sous Linux
+
+Pas de port des EXE Windows : utilisez les plugins Linux (`pinmame`, `pup`,
+`alphadmd`/`flexdmd`). Pour brancher vos ROMs / PUPVideos locales :
+
+```bash
+./scripts/setup-linux-bridges.sh
+```
+
+Détails : [LINUX_WINDOWS_BRIDGES.md](LINUX_WINDOWS_BRIDGES.md).

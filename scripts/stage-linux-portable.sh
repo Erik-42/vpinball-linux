@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build a portable Linux directory: binary + libs + assets + scripts + docs.
-# Does not package plugins (intentionally deferred).
+# Build a portable Linux directory: binary + libs + assets + scripts + plugins + docs.
 
 set -euo pipefail
 
@@ -35,11 +34,26 @@ BINARY_NAME="$(basename "${BINARY_SRC}")"
 BINARY_DIR="$(cd "$(dirname "${BINARY_SRC}")" && pwd)"
 
 ASSETS_SRC="${BINARY_DIR}/assets"
-SCRIPTS_SRC="${BINARY_DIR}/scripts"
-DOCS_SRC="${BINARY_DIR}/docs"
+# Prefer project docs/scripts (complete tree) over whatever sits next to a stale binary.
+DOCS_SRC="${ROOT}/docs"
+[[ -d "${DOCS_SRC}" ]] || DOCS_SRC="${BINARY_DIR}/docs"
+# Prefer clean VBS tree (src/scripts). Avoid packaging shell helpers from ROOT/scripts.
+if [[ -d "${ROOT}/src/scripts" ]]; then
+   SCRIPTS_SRC="${ROOT}/src/scripts"
+elif [[ -d "${BINARY_DIR}/scripts" ]]; then
+   SCRIPTS_SRC="${BINARY_DIR}/scripts"
+else
+   SCRIPTS_SRC="${ROOT}/scripts"
+fi
 [[ -d "${ASSETS_SRC}" ]] || ASSETS_SRC="${ROOT}/src/assets"
-[[ -d "${SCRIPTS_SRC}" ]] || SCRIPTS_SRC="${ROOT}/src/scripts"
-[[ -d "${DOCS_SRC}" ]] || DOCS_SRC="${ROOT}/docs"
+
+# Always prefer the project plugins tree (includes newly added Linux plugins).
+PLUGINS_SRC="${ROOT}/plugins"
+if [[ ! -d "${PLUGINS_SRC}" ]] || ! compgen -G "${PLUGINS_SRC}/*/plugin-*.so" >/dev/null; then
+   PLUGINS_SRC="${BINARY_DIR}/plugins"
+fi
+
+MUSIC_SRC="${ROOT}/music"
 
 echo "Staging portable Linux build -> ${OUT_DIR}"
 rm -rf "${OUT_DIR}"
@@ -62,10 +76,56 @@ do
 done
 shopt -u nullglob
 
-mkdir -p "${OUT_DIR}/assets" "${OUT_DIR}/scripts" "${OUT_DIR}/docs"
+mkdir -p "${OUT_DIR}/assets" "${OUT_DIR}/scripts" "${OUT_DIR}/docs" "${OUT_DIR}/tables" "${OUT_DIR}/plugins" "${OUT_DIR}/music"
 cp -a "${ASSETS_SRC}/." "${OUT_DIR}/assets/"
-cp -a "${SCRIPTS_SRC}/." "${OUT_DIR}/scripts/"
-cp -a "${DOCS_SRC}/." "${OUT_DIR}/docs/"
+# VBS table scripts only (needed by Controller.vbs / VPM tables)
+if compgen -G "${SCRIPTS_SRC}/*.vbs" >/dev/null; then
+   cp -a "${SCRIPTS_SRC}/"*.vbs "${OUT_DIR}/scripts/"
+   # Optional helper scripts shipped next to VBS
+   shopt -s nullglob
+   for extra in "${SCRIPTS_SRC}/"*.py "${SCRIPTS_SRC}/"*.txt; do
+      cp -a "${extra}" "${OUT_DIR}/scripts/"
+   done
+   shopt -u nullglob
+else
+   cp -a "${SCRIPTS_SRC}/." "${OUT_DIR}/scripts/"
+fi
+if [[ -d "${DOCS_SRC}" ]]; then
+   if command -v rsync >/dev/null 2>&1; then
+      rsync -a \
+         --exclude '* (copie *' \
+         --exclude '*copie*' \
+         "${DOCS_SRC}/" "${OUT_DIR}/docs/"
+   else
+      cp -a "${DOCS_SRC}/." "${OUT_DIR}/docs/"
+   fi
+fi
+cp "${ROOT}/scripts/vpinball-help.txt" "${OUT_DIR}/docs/vpinball-help.txt"
+install -Dm755 "${ROOT}/scripts/vpinball-play.sh" "${OUT_DIR}/vpinball-play"
+
+# Plugins next to the binary ($ORIGIN/plugins) — required by SS / VPM tables
+# Windows-only trees (PinUPSystem, VPinMAME EXE/DLL, XDMD) are skipped (no plugin-*.so).
+bash "${ROOT}/scripts/bundle-plugins.sh" "${OUT_DIR}/plugins" "${PLUGINS_SRC}"
+
+# Global music folder next to the binary (PlayMusic / table scripts look here first)
+if [[ -d "${MUSIC_SRC}" ]]; then
+   if command -v rsync >/dev/null 2>&1; then
+      rsync -a "${MUSIC_SRC}/" "${OUT_DIR}/music/"
+   else
+      cp -a "${MUSIC_SRC}/." "${OUT_DIR}/music/"
+   fi
+fi
+
+# Bundle sample/community tables (skip heavy cache dirs)
+if [[ -d "${ROOT}/tables" ]]; then
+   if command -v rsync >/dev/null 2>&1; then
+      rsync -a --exclude 'cache/' --exclude '*/cache/' --exclude 'user/' \
+         "${ROOT}/tables/" "${OUT_DIR}/tables/"
+   else
+      cp -a "${ROOT}/tables/." "${OUT_DIR}/tables/"
+   fi
+   find "${OUT_DIR}/tables" -type d -name cache -prune -exec rm -rf {} + 2>/dev/null || true
+fi
 
 cp "${ROOT}/install.sh" "${OUT_DIR}/install.sh"
 chmod +x "${OUT_DIR}/install.sh"
@@ -78,19 +138,25 @@ cp "${ROOT}/apps/linux/vpinball.svg" "${OUT_DIR}/apps/linux/"
 cp "${ROOT}/apps/linux/vpinball-256.png" "${OUT_DIR}/apps/linux/" 2>/dev/null || true
 
 cat > "${OUT_DIR}/README-LINUX.txt" <<'EOF'
-Visual Pinball X - portable Linux package (base app)
+Visual Pinball X - portable Linux package
 
 Run in place:
-  ./vpinball
+  ./vpinball-play          # aide + choix de table
   ./vpinball -LiveEdit
-  ./vpinball -Play /path/to/table.vpx
+  ./vpinball -Play tables/Bumper\ \(1977\).vpx
 
 Install system-wide:
   sudo ./install.sh
 
-Plugins are not included in this base package.
+Bundled:
+  ./tables/   sample tables
+  ./scripts/  VBS helpers (Controller.vbs, core.vbs, …)
+  ./plugins/  PinMAME, B2S, FlexDMD, DOF, AltSound, PUP, Serum, …
+  ./music/    shared music for tables using PlayMusic()
+  ./docs/     documentation (Linux install, changelog, physics, …)
 EOF
 
 echo "OK: ${OUT_DIR}"
 echo "Binary: ${BINARY_NAME}"
 ls -la "${OUT_DIR}" | head -30
+ls "${OUT_DIR}/plugins" | head -30

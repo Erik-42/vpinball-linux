@@ -353,6 +353,125 @@ void Decal::EnsureSize()
 
 #pragma region Rendering
 
+void Decal::UpdateTextImage()
+{
+   if (m_d.m_decaltype != DecalText)
+      return;
+
+   CloseFont();
+   TTF_Font *const font = LoadFont();
+   if (!font)
+      return;
+
+   const int len = (int)m_d.m_text.length();
+   const int ascent = TTF_GetFontAscent(font);
+   const int descent = -TTF_GetFontDescent(font); // SDL_ttf reports a negative descent
+   const int internalLeading = max(0, TTF_GetFontLineSkip(font) - (ascent + descent));
+   const int autoLeading = ascent - internalLeading / 4;
+   const int lineHeight = TTF_GetFontLineSkip(font);
+
+   int imgW = 0;
+   int imgH = 0;
+   float charheight;
+   if (m_d.m_verticalText)
+   {
+      for (int i = 0; i < len; i++)
+      {
+         int w, h;
+         TTF_GetStringSize(font, m_d.m_text.c_str() + i, 1, &w, &h);
+         imgW = max(imgW, w);
+      }
+      imgH = autoLeading * max(0, len - 1) + (ascent + descent);
+      charheight = len > 0 ? m_realheight / (float)len : m_realheight;
+   }
+   else
+   {
+      const vector<string> lines = WrapWords(m_d.m_text);
+      for (const string &line : lines)
+      {
+         int w, h;
+         TTF_GetStringSize(font, line.c_str(), line.length(), &w, &h);
+         imgW = max(imgW, w);
+      }
+      imgH = max(1, (int)lines.size()) * lineHeight;
+      charheight = m_realheight;
+   }
+
+   imgW = max(1, imgW);
+   imgH = max(1, imgH);
+
+   // Calculate the percentage of the texture which is for oomlats and commas.
+   const float invascent = ascent > 0 ? charheight / (float)ascent : 0.f;
+   m_leading = (float)internalLeading * invascent;
+   m_descent = (float)descent * invascent;
+
+   COLORREF color = m_d.m_color;
+   if (color == RGB(255, 255, 255))
+      color = RGB(254, 255, 255);
+   else if (color == RGB(0, 0, 0))
+      color = RGB(0, 0, 1);
+
+   // Recreate when size changes; otherwise overwrite in place for live HUD updates
+   if (!m_textImg || m_textImg->width() != (unsigned)imgW || m_textImg->height() != (unsigned)imgH)
+   {
+      if (m_textImg && m_renderer)
+         m_renderer->m_renderDevice->m_texMan.UnloadTexture(m_textImg.get());
+      m_textImg = BaseTexture::Create(imgW, imgH, BaseTexture::SRGBA);
+   }
+
+   SDL_Surface *const surface = SDL_CreateSurface(imgW, imgH, SDL_PIXELFORMAT_ABGR8888);
+   if (surface)
+   {
+      SDL_FillSurfaceRect(surface, nullptr, SDL_MapRGBA(SDL_GetPixelFormatDetails(surface->format), nullptr, 255, 255, 255, 255));
+
+      const SDL_Color textColor = { GetRValue(color), GetGValue(color), GetBValue(color), 255 };
+      if (m_d.m_verticalText)
+      {
+         for (int i = 0; i < len; i++)
+         {
+            SDL_Surface *const glyph = TTF_RenderText_Blended(font, m_d.m_text.c_str() + i, 1, textColor);
+            if (glyph)
+            {
+               const SDL_Rect dst = { (imgW - glyph->w) / 2, autoLeading * i, glyph->w, glyph->h };
+               SDL_BlitSurface(glyph, nullptr, surface, &dst);
+               SDL_DestroySurface(glyph);
+            }
+         }
+      }
+      else
+      {
+         const vector<string> lines = WrapWords(m_d.m_text);
+         for (size_t i = 0; i < lines.size(); i++)
+         {
+            if (lines[i].empty())
+               continue;
+            SDL_Surface *const line = TTF_RenderText_Blended(font, lines[i].c_str(), lines[i].length(), textColor);
+            if (line)
+            {
+               const SDL_Rect dst = { (imgW - line->w) / 2, (int)i * lineHeight, line->w, line->h };
+               SDL_BlitSurface(line, nullptr, surface, &dst);
+               SDL_DestroySurface(line);
+            }
+         }
+      }
+
+      const uint32_t *__restrict src = (const uint32_t *)surface->pixels;
+      uint32_t *__restrict dest = (uint32_t *)m_textImg->data();
+      for (unsigned int i = 0; i < m_textImg->height(); i++)
+      {
+         for (unsigned int l = 0; l < m_textImg->width(); l++, dest++, src++)
+            *dest = *src | 0xFF000000u;
+         src += surface->pitch / 4 - m_textImg->width();
+         dest += m_textImg->pitch() / 4 - m_textImg->width();
+      }
+
+      SDL_DestroySurface(surface);
+   }
+
+   if (m_renderer)
+      m_renderer->m_renderDevice->m_texMan.SetDirty(m_textImg.get());
+}
+
 void Decal::RenderSetup(Renderer *renderer)
 {
    assert(m_renderer == nullptr);
@@ -362,112 +481,7 @@ void Decal::RenderSetup(Renderer *renderer)
    UpdateBounds();
 
    // Re-resolve the font now that the table (and its embedded fonts) is fully available
-   CloseFont();
-   if (TTF_Font *const font = m_d.m_decaltype == DecalText ? LoadFont() : nullptr; font)
-   {
-      const int len = (int)m_d.m_text.length();
-      const int ascent = TTF_GetFontAscent(font);
-      const int descent = -TTF_GetFontDescent(font); // SDL_ttf reports a negative descent
-      const int internalLeading = max(0, TTF_GetFontLineSkip(font) - (ascent + descent));
-      const int autoLeading = ascent - internalLeading / 4;
-      const int lineHeight = TTF_GetFontLineSkip(font);
-
-      int imgW = 0;
-      int imgH = 0;
-      float charheight;
-      if (m_d.m_verticalText)
-      {
-         for (int i = 0; i < len; i++)
-         {
-            int w, h;
-            TTF_GetStringSize(font, m_d.m_text.c_str() + i, 1, &w, &h);
-            imgW = max(imgW, w);
-         }
-         imgH = autoLeading * (len - 1) + (ascent + descent);
-
-         charheight = m_realheight / (float)len;
-      }
-      else
-      {
-         const vector<string> lines = WrapWords(m_d.m_text);
-         for (const string &line : lines)
-         {
-            int w, h;
-            TTF_GetStringSize(font, line.c_str(), line.length(), &w, &h);
-            imgW = max(imgW, w);
-         }
-         imgH = (int)lines.size() * lineHeight;
-
-         charheight = m_realheight;
-      }
-
-      imgW = max(1, imgW);
-      imgH = max(1, imgH);
-
-      // Calculate the percentage of the texture which is for oomlats and commas.
-      const float invascent = charheight / (float)ascent;
-      m_leading = (float)internalLeading * invascent /*m_d.m_height*/;
-      m_descent = (float)descent * invascent;
-
-      if (m_d.m_color == RGB(255, 255, 255))
-         m_d.m_color = RGB(254, 255, 255); //m_pinimage.SetTransparentColor(RGB(0,0,0));
-      else if (m_d.m_color == RGB(0, 0, 0))
-         m_d.m_color = RGB(0, 0, 1);
-
-      m_textImg = BaseTexture::Create(imgW, imgH, BaseTexture::SRGBA);
-
-      SDL_Surface *const surface = SDL_CreateSurface(imgW, imgH, SDL_PIXELFORMAT_ABGR8888);
-      if (surface)
-      {
-         SDL_FillSurfaceRect(surface, nullptr, SDL_MapRGBA(SDL_GetPixelFormatDetails(surface->format), nullptr, 255, 255, 255, 255));
-
-         const SDL_Color textColor = { GetRValue(m_d.m_color), GetGValue(m_d.m_color), GetBValue(m_d.m_color), 255 };
-         if (m_d.m_verticalText)
-         {
-            // Each character is centered in its own cell, stacked with the font's auto leading
-            for (int i = 0; i < len; i++)
-            {
-               SDL_Surface *const glyph = TTF_RenderText_Blended(font, m_d.m_text.c_str() + i, 1, textColor);
-               if (glyph)
-               {
-                  const SDL_Rect dst = { (imgW - glyph->w) / 2, autoLeading * i, glyph->w, glyph->h };
-                  SDL_BlitSurface(glyph, nullptr, surface, &dst);
-                  SDL_DestroySurface(glyph);
-               }
-            }
-         }
-         else
-         {
-            // Each word is centered on its own line
-            const vector<string> lines = WrapWords(m_d.m_text);
-            for (size_t i = 0; i < lines.size(); i++)
-            {
-               if (lines[i].empty())
-                  continue;
-               SDL_Surface *const line = TTF_RenderText_Blended(font, lines[i].c_str(), lines[i].length(), textColor);
-               if (line)
-               {
-                  const SDL_Rect dst = { (imgW - line->w) / 2, (int)i * lineHeight, line->w, line->h };
-                  SDL_BlitSurface(line, nullptr, surface, &dst);
-                  SDL_DestroySurface(line);
-               }
-            }
-         }
-
-         // Copy and set to opaque
-         const uint32_t *__restrict src = (const uint32_t *)surface->pixels;
-         uint32_t *__restrict dest = (uint32_t *)m_textImg->data();
-         for (unsigned int i = 0; i < m_textImg->height(); i++)
-         {
-            for (unsigned int l = 0; l < m_textImg->width(); l++, dest++, src++)
-               *dest = *src | 0xFF000000u;
-            src += surface->pitch / 4 - m_textImg->width();
-            dest += m_textImg->pitch() / 4 - m_textImg->width();
-         }
-
-         SDL_DestroySurface(surface);
-      }
-   }
+   UpdateTextImage();
 
    const float height = m_ptable->GetSurfaceHeight(m_d.m_szSurface, m_d.m_vCenter.x, m_d.m_vCenter.y);
 
@@ -751,8 +765,14 @@ STDMETHODIMP Decal::get_Text(BSTR *pVal)
 
 STDMETHODIMP Decal::put_Text(BSTR newVal)
 {
-   m_d.m_text = MakeString(newVal);
+   string text = MakeString(newVal);
+   if (text == m_d.m_text)
+      return S_OK;
+
+   m_d.m_text = std::move(text);
    EnsureSize();
+   if (m_renderer && m_d.m_decaltype == DecalText)
+      UpdateTextImage();
 
    return S_OK;
 }

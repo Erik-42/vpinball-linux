@@ -23,7 +23,9 @@ This project was started by Randy Davis, open sourced in 2010 and continued by t
 
 ## Download
 
-All releases are available on the [releases page](https://github.com/vpinball/vpinball/releases).
+Releases Linux (`.deb` / AppImage) : [github.com/Erik-42/vpinball-linux/releases](https://github.com/Erik-42/vpinball-linux/releases).
+
+Upstream Visual Pinball : [github.com/vpinball/vpinball/releases](https://github.com/vpinball/vpinball/releases).
 
 ## Documentation
 
@@ -35,15 +37,29 @@ An [unofficial wiki](https://github.com/dekay/vpinball-wiki) is currently being 
 
 Build instructions are available in the [make directory README](make/README.md).
 
-## Installation sur Linux (application de base)
+## Installation sur Linux
 
-Les plugins seront traités dans une étape ultérieure. Ici, seule l’app de base
-(binaire + libs embarquées + assets + scripts + menus) est couverte.
+Paquets `.deb` / AppImage : binaire + libs + assets + scripts VBS + **plugins**
+(PinMAME, B2S, FlexDMD, DOF, AltSound, PUP, Serum, …) + **music/** + **docs/** + tables d’exemple.
 
-> **Contrainte runtime** : binaire, `.so`, `assets/` et `scripts/` doivent rester
-> dans le **même dossier** (`RPATH=$ORIGIN` + `SDL_GetBasePath()`).
+> **Contrainte runtime** : binaire, `.so`, `assets/`, `scripts/`, `plugins/` et `music/`
+> doivent rester dans le **même dossier** (`RPATH=$ORIGIN` + `SDL_GetBasePath()`).
 
 Guide détaillé : [docs/LINUX_INSTALL.md](docs/LINUX_INSTALL.md).
+
+### Contenu embarqué
+
+| Dossier | Rôle |
+|---------|------|
+| `plugins/` | Plugins Linux (`plugin-*.so` + `plugin.cfg`) pour tables SS / VPM |
+| `music/` | Musiques partagées (`PlayMusic()` et chemins legacy) |
+| `docs/` | Doc Linux, changelog, physique, hotkeys, … |
+| `scripts/` | `Controller.vbs`, `core.vbs`, scripts système VBS |
+| `tables/` | Tables d’exemple (ex. `exampleTable`) |
+
+Les packs Windows-only (`PinUPSystem`, `VPinMAME` EXE/DLL, `XDMD`) ne sont **pas** dans git ni dans les paquets.
+Sous Linux : plugins `pinmame`, `pup`, `alphadmd` / `flexdmd` (voir [docs/LINUX_WINDOWS_BRIDGES.md](docs/LINUX_WINDOWS_BRIDGES.md)).
+Données locales (ROMs / PUPVideos) : `./scripts/setup-linux-bridges.sh`.
 
 ### Dépendances
 
@@ -64,6 +80,7 @@ cmake --build build --target vpinball -j"$(nproc)"
 
 ```bash
 ./scripts/stage-linux-portable.sh
+./dist/vpinball-linux/vpinball-play   # aide + choix de table
 ./dist/vpinball-linux/vpinball -v
 ```
 
@@ -75,43 +92,38 @@ sudo ./install.sh
 
 Cela installe sous `${INSTALL_PREFIX:-/usr/local}` :
 
-- `/lib/vpinball/` : binaire, libs, assets, scripts
-- `/bin/vpinball` : lien symbolique
+- `/lib/vpinball/` : binaire, libs, assets, scripts, plugins, music, docs, tables
+- `/bin/vpinball` + `/bin/vpinball-play`
 - menus `.desktop` + icônes utilisateur
 
 ### AppImage
 
 ```bash
-./scripts/make-appimage.sh
+./scripts/stage-linux-portable.sh
+VARIANT=play ./scripts/build-appimage.sh
+VARIANT=editor ./scripts/build-appimage.sh
 chmod +x dist/VPinballX-*.AppImage
-./dist/VPinballX-*.AppImage
+./dist/VPinballX-10.8.1-x86_64.AppImage
 ```
 
 ### Paquet .deb
-
-Rapide (depuis le portable) :
 
 ```bash
 ./scripts/stage-linux-portable.sh
 ./scripts/build-deb-from-portable.sh
 sudo dpkg -i dist/vpinball_*_amd64.deb
-```
-
-Complet (source + debhelper) :
-
-```bash
-dpkg-buildpackage -us -uc -b
-sudo dpkg -i ../vpinball_*.deb ../vpinball-common_*.deb
 sudo apt-get install -f
 ```
 
 ### Lancer
 
 ```bash
-vpinball
+vpinball-play              # aide + sélection de table (boucle après Échap)
 vpinball -LiveEdit
 vpinball -Play /chemin/vers/table.vpx
 ```
+
+Touches utiles en jeu : **F12** = options / menu, **Échap** = quitter la table (retour au choix avec `vpinball-play`).
 
 ## Participate
 

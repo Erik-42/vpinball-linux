@@ -62,6 +62,21 @@ cp -a "${PORTABLE_DIR}/scripts" "${STAGE}/usr/lib/vpinball/"
 if [[ -d "${PORTABLE_DIR}/docs" ]]; then
    cp -a "${PORTABLE_DIR}/docs" "${STAGE}/usr/lib/vpinball/"
 fi
+if [[ -d "${PORTABLE_DIR}/tables" ]]; then
+   cp -a "${PORTABLE_DIR}/tables" "${STAGE}/usr/lib/vpinball/"
+fi
+if [[ -d "${PORTABLE_DIR}/plugins" ]]; then
+   cp -a "${PORTABLE_DIR}/plugins" "${STAGE}/usr/lib/vpinball/"
+elif [[ -d "${ROOT}/plugins" ]]; then
+   bash "${ROOT}/scripts/bundle-plugins.sh" "${STAGE}/usr/lib/vpinball/plugins" "${ROOT}/plugins"
+fi
+if [[ -d "${PORTABLE_DIR}/music" ]]; then
+   cp -a "${PORTABLE_DIR}/music" "${STAGE}/usr/lib/vpinball/"
+elif [[ -d "${ROOT}/music" ]]; then
+   cp -a "${ROOT}/music" "${STAGE}/usr/lib/vpinball/"
+fi
+install -Dm644 "${ROOT}/scripts/vpinball-help.txt" "${STAGE}/usr/share/doc/vpinball/vpinball-help.txt"
+install -Dm644 "${ROOT}/scripts/vpinball-help.txt" "${STAGE}/usr/lib/vpinball/docs/vpinball-help.txt"
 
 # Desktop / icons
 if [[ -f "${ROOT}/apps/linux/vpinball.desktop" ]]; then
@@ -92,10 +107,10 @@ Installed-Size: ${INSTALLED_SIZE}
 Depends: libgl1, libegl1, libx11-6, libxext6, libxrandr2, libxinerama1, libxcursor1, libxi6, libxkbcommon0, libudev1, libdrm2, libgbm1, libwayland-client0
 Recommends: mesa-vulkan-drivers, zenity | kdialog | yad
 Homepage: https://github.com/Erik-42/vpinball-linux
-Description: Visual Pinball X - pinball simulator (base)
- Visual Pinball X base application for Linux (BGFX).
- Bundled runtime libraries, assets and scripts are installed under
- /usr/lib/vpinball. Plugins are not included in this package.
+Description: Visual Pinball X - pinball simulator
+ Visual Pinball X for Linux (BGFX) with bundled runtime libraries,
+ assets, VBS scripts, plugins (PinMAME, B2S, FlexDMD, DOF, PUP, …),
+ shared music/ and docs/ under /usr/lib/vpinball.
 EOF
 
 cat > "${STAGE}/DEBIAN/postinst" <<'EOF'

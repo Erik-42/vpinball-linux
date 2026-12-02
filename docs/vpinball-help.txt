@@ -1,0 +1,76 @@
+Visual Pinball X — Aide rapide
+==============================
+
+CHOISIR UNE TABLE
+-----------------
+1. Une fenêtre liste les tables fournies avec VPX.
+2. Sélectionnez une table puis validez.
+3. Ou choisissez « Autre fichier… » pour ouvrir une table
+   .vpx / .vpz depuis votre disque.
+
+Astuce : placez vos tables dans un dossier dédié, par exemple :
+  ~/Documents/VPinball/Tables/
+
+TOUCHES PAR DÉFAUT — JEU
+------------------------
+  Shift gauche ........ Flipper gauche
+  Shift droit ......... Flipper droit
+  Entrée .............. Lancer la bille (plunger)
+  1 ................... Start
+  5 ................... Crédit (slot 1)
+  4 ................... Crédit (slot 2)
+  3 ................... Crédit (slot 3)
+  6 ................... Crédit (slot 4)
+  Z ................... Nudge gauche
+  / ................... Nudge droit
+  Espace .............. Nudge centre
+  T ................... Tilt / Bang Back
+  Ctrl gauche/droit ... Magna Save
+  Alt gauche .......... Lockbar
+  B ................... Extra ball (tables compatibles)
+  P ................... Pause
+
+TOUCHES PAR DÉFAUT — MENU / SYSTÈME
+----------------------------------
+  F12 ................. Options / menu en jeu (InGame UI)
+  Échap ............... Quitter la table (retour au choix de table)
+                        (dans le menu F12 : retour arrière)
+  Maintenir Échap ..... Quitter rapidement
+  F11 ................. Afficher / masquer perf. (FPS)
+  F10 ................. Mode stéréo / affichage VR
+  - ................... Volume −
+  = ................... Volume +
+  O ................... Debug balles
+  D ................... Débogueur
+
+TOUCHES PAR DÉFAUT — SERVICE (PINMAME)
+-------------------------------------
+  F3 .................. Reset émulation
+  7 / 8 / 9 / 0 ....... Boutons service (Cancel / Down / Up / Enter)
+  Page Up ............. Master Enter
+  Home ................ Slam Tilt
+  End ................. Coin Door (porte à pièces)
+
+TOUCHES PAR DÉFAUT — MENU F12
+-----------------------------
+  Ctrl gauche ......... Élément suivant
+  Ctrl droit .......... Élément précédent
+  Shift gauche ........ Diminuer / annuler
+  Shift droit ......... Augmenter / confirmer
+  Entrée .............. Réinitialiser les valeurs
+  5 ................... Annuler les changements
+  1 ................... Enregistrer les changements
+  Échap / F12 ......... Retour / fermer
+
+TABLE DÉMO (exampleTable)
+-------------------------
+  5 = crédit, 1 = start (3 balles).
+  Affiche SCORE / CREDITS / BALL.
+  Points : bumpers 100, cibles 500, slings/spinner 10.
+
+ÉDITEUR
+-------
+  Lancez « Visual Pinball X Editor » ou :
+  vpinball -LiveEdit
+
+Les touches sont modifiables dans les réglages en jeu (F12).

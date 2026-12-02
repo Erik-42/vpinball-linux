@@ -438,3 +438,36 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# --- Linux packaging / local-only (do not push) ---
+build/
+obj-*/
+User/
+tools/gh
+VPinballX_BGFX
+VPinballX_GL
+libSDL3.so*
+libSDL3_ttf.so*
+libfreeimage.so*
+libhidapi-hidraw.so*
+libwinevbs.so*
+libbgfx.so*
+libopenxr_loader.so*
+
+# Windows-only plugin packs (EXE/DLL/videos/ROMs) — keep locally, use Linux plugins instead
+plugins/PinUPSystem/
+plugins/VPinMAME/
+plugins/XDMD/
+plugins/VPinball99_PhysMod5_Updated.exe
+plugins/**/*.dll
+plugins/**/*.exe
+plugins/**/*.pdb
+
+# Shared music library (large; ship via release packages, not git)
+music/
+
+# Duplicate / junk docs & scripts
+docs/*copie*
+docs/*.chm
+scripts/*copie*
+scripts/*.rar

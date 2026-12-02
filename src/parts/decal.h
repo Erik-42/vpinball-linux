@@ -83,6 +83,8 @@ public:
    void WriteRegDefaults() final;
 
    void EnsureSize();
+   // Rebuild the text texture after script/UI text changes (needed for live score HUDs on playfield).
+   void UpdateTextImage();
 
    DecalData m_d;
 

@@ -29,18 +29,106 @@ On Error Goto 0
 Dim EnableRetractPlunger
 EnableRetractPlunger = false 'Change to true to enable retracting the plunger at a linear speed; wait for 1 second at the maximum position; move back towards the resting position; nice for button/key plungers
 
-
-If Table1.ShowDT = false then
-    Scoretext.Visible = false
-End If
-
+' Backglass textboxes are fullscreen overlays — always hide so they never cover the playfield.
+' Live scores are drawn on apron Decals (ScorePF / CreditPF / BallsPF) instead.
+ScoreText.Visible = False
+CreditText.Visible = False
+BallsText.Visible = False
 
 Dim EnableBallControl
 EnableBallControl = false 'Change to true to enable manual ball control (or press C in-game) via the arrow keys and B (boost movement) keys
 
 Const BallSize = 25  'Ball radius
+Const BallsPerGame = 3
+
+Dim Score
+Dim Credits
+Dim Balls
+Dim GameStarted
+Dim BIP
+Dim Tilted
+
+Score = 0
+Credits = 0
+Balls = 0
+GameStarted = False
+BIP = 0
+Tilted = False
+
+Sub UpdateDisplays()
+	Dim ballMsg
+	If GameStarted Then
+		ballMsg = "BALL  " & Balls
+	ElseIf Credits > 0 Then
+		ballMsg = "PRESS 1 TO START"
+	Else
+		ballMsg = "PRESS 5 FOR CREDIT"
+	End If
+	' Apron HUD (playfield — never covers the table)
+	ScorePF.Text = "SCORE  " & Score
+	CreditPF.Text = "CREDITS  " & Credits
+	BallsPF.Text = ballMsg
+End Sub
+
+Sub AddScore(points)
+	If GameStarted And Not Tilted Then
+		Score = Score + points
+		UpdateDisplays
+	End If
+End Sub
+
+Sub AddCredit(n)
+	Credits = Credits + n
+	If Credits > 99 Then Credits = 99
+	PlaySound SoundFX("knocker", DOFKnocker), 0, 1, 0, 0.25
+	UpdateDisplays
+End Sub
+
+Sub StartGame()
+	If GameStarted Then Exit Sub
+	If Credits < 1 Then Exit Sub
+	Credits = Credits - 1
+	Score = 0
+	Balls = BallsPerGame
+	Tilted = False
+	GameStarted = True
+	UpdateDisplays
+	ServeBall
+End Sub
+
+Sub ServeBall()
+	If Not GameStarted Then Exit Sub
+	If BIP > 0 Then Exit Sub
+	BallRelease.CreateBall
+	BallRelease.Kick 90, 7
+	PlaySound SoundFX("ballrelease", DOFContactors), 0, 1, AudioPan(BallRelease), 0.25, 0, 0, 1, AudioFade(BallRelease)
+	BIP = BIP + 1
+	UpdateDisplays
+End Sub
+
+Sub EndBall()
+	BIP = BIP - 1
+	If BIP < 0 Then BIP = 0
+	If BIP > 0 Then Exit Sub
+
+	Balls = Balls - 1
+	If Balls > 0 Then
+		ServeBall
+	Else
+		GameStarted = False
+		UpdateDisplays
+	End If
+End Sub
 
 Sub Table1_KeyDown(ByVal keycode)
+	If keycode = AddCreditKey Or keycode = AddCreditKey2 Then
+		AddCredit 1
+	End If
+
+	If keycode = StartGameKey Then
+		StartGame
+	End If
+
 	If keycode = PlungerKey Then
 		If EnableRetractPlunger Then
 			Plunger.PullBackandRetract
@@ -127,29 +215,15 @@ end Sub
 Sub Drain_Hit()
 	PlaySound "drain",0,1,AudioPan(Drain),0.25,0,0,1,AudioFade(Drain)
 	Drain.DestroyBall
-	BIP = BIP - 1
-	If BIP = 0 then
-		'Plunger.CreateBall
-		BallRelease.CreateBall
-		BallRelease.Kick 90, 7
-		PlaySound SoundFX("ballrelease",DOFContactors), 0,1,AudioPan(BallRelease),0.25,0,0,1,AudioFade(BallRelease)
-		BIP = BIP + 1
-	End If
+	EndBall
 End Sub
 
-
-Dim BIP
-BIP = 0
-
 Sub Plunger_Init()
-	PlaySound SoundFX("ballrelease",DOFContactors), 0,1,AudioPan(BallRelease),0.25,0,0,1,AudioFade(BallRelease)
-	'Plunger.CreateBall
-	BallRelease.CreateBall
-	BallRelease.Kick 90, 7
-	BIP = BIP + 1
+	UpdateDisplays
 End Sub
 
 Sub Gate_Hit
+	AddScore 10
 	Kicker1.Kick 190, 10
 End Sub
 
@@ -157,6 +231,7 @@ Sub Bumper1_Hit
 	PlaySound SoundFX("fx_bumper4",DOFContactors), 0,1,AudioPan(Bumper1),0,0,0,1,AudioFade(Bumper1)
 	B1L1.State = 1:B1L2. State = 1
 	Me.TimerEnabled = 1
+	AddScore 100
 End Sub
 
 Sub Bumper1_Timer
@@ -168,6 +243,7 @@ Sub Bumper2_Hit
 	PlaySound SoundFX("fx_bumper4",DOFContactors), 0,1,AudioPan(Bumper2),0,0,0,1,AudioFade(Bumper2)
 	B2L1.State = 1:B2L2. State = 1
 	Me.TimerEnabled = 1
+	AddScore 100
 End Sub
 
 Sub Bumper2_Timer
@@ -179,6 +255,7 @@ Sub Bumper3_Hit
 	PlaySound SoundFX("fx_bumper4",DOFContactors), 0,1,AudioPan(Bumper3),0,0,0,1,AudioFade(Bumper3)
 	B3L1.State = 1:B3L2. State = 1
 	Me.TimerEnabled = 1
+	AddScore 100
 End Sub
 
 Sub Bumper3_Timer
@@ -190,6 +267,7 @@ Sub Bumper4_Hit
 	PlaySound SoundFX("fx_bumper4",DOFContactors), 0,1,AudioPan(Bumper4),0,0,0,1,AudioFade(Bumper4)
 	B4L1.State = 1:B4L2. State = 1
 	Me.TimerEnabled = 1
+	AddScore 100
 End Sub
 
 Sub Bumper4_Timer
@@ -201,6 +279,7 @@ Sub Bumper5_Hit
 	PlaySound SoundFX("fx_bumper4",DOFContactors), 0,1,AudioPan(Bumper5),0,0,0,1,AudioFade(Bumper5)
 	B5L1.State = 1:B5L2. State = 1
 	Me.TimerEnabled = 1
+	AddScore 100
 End Sub
 
 Sub Bumper5_Timer
@@ -209,6 +288,7 @@ Sub Bumper5_Timer
 End Sub
 
 Sub sw9_Hit
+	AddScore 10
 	If L9.State = 1 then 
 		L9.State  = 0
 	else 
@@ -217,6 +297,7 @@ Sub sw9_Hit
 End Sub
 
 Sub sw8_Hit
+	AddScore 10
 	If L8.State = 1 then 
 		L8.State  = 0
 	else 
@@ -225,6 +306,7 @@ Sub sw8_Hit
 End Sub
 
 Sub sw7_Hit
+	AddScore 10
 	If L7.State = 1 then 
 		L7.State  = 0
 	else 
@@ -233,6 +315,7 @@ Sub sw7_Hit
 End Sub
 
 Sub sw6_Hit
+	AddScore 10
 	If L6.State = 1 then 
 		L6.State  = 0
 	else 
@@ -243,6 +326,7 @@ End Sub
 
 '****Targets
 Sub sw1_Hit
+	AddScore 500
 	If L1.State = 1 then 
 		L1.State  = 0
 	else 
@@ -257,6 +341,7 @@ Sub sw1_Timer
 End Sub
 
 Sub sw2_Hit
+	AddScore 500
 	If L2.State = 1 then 
 		L2.State  = 0
 	else 
@@ -271,6 +356,7 @@ Sub sw2_Timer
 End Sub
 
 Sub sw3_Hit
+	AddScore 500
 	If L3.State = 1 then 
 		L3.State  = 0
 	else 
@@ -285,6 +371,7 @@ Sub sw3_Timer
 End Sub
 
 Sub sw11_Hit
+	AddScore 50
 	If L11.State = 1 then 
 		L11.State  = 0
 	else 
@@ -294,6 +381,7 @@ End Sub
 
 
 Sub sw12_Hit
+	AddScore 50
 	If L12.State = 1 then 
 		L12.State  = 0
 	else 
@@ -303,6 +391,7 @@ End Sub
 
 
 Sub sw13_Hit
+	AddScore 50
 	If L13.State = 1 then 
 		L13.State  = 0
 	else 
@@ -312,11 +401,11 @@ End Sub
 
 Sub Kicker1_Hit
 	PlaySound "kicker_enter_center", 0, Vol(ActiveBall), AudioPan(ActiveBall), 0, Pitch(ActiveBall), 1, 0, AudioFade(ActiveBall)
-	'Plunger.CreateBall
+	AddScore 1000
 	PlaySound SoundFX("ballrelease",DOFContactors), 0,0.5,AudioPan(BallRelease),0.25,0,0,1,AudioFade(BallRelease)
+	Kicker1.DestroyBall
 	BallRelease.CreateBall
 	BallRelease.Kick 90, 8
-	BIP = BIP +1
 End Sub
 
 Sub Kicker1_UnHit
@@ -341,6 +430,7 @@ Sub RightSlingShot_Slingshot
     RStep = 0
     RightSlingShot.TimerEnabled = 1
     gi1.State = 0:Gi2.State = 0
+    AddScore 10
 End Sub
 
 Sub RightSlingShot_Timer
@@ -359,6 +449,7 @@ Sub LeftSlingShot_Slingshot
     LStep = 0
     LeftSlingShot.TimerEnabled = 1
     gi3.State = 0:Gi4.State = 0
+    AddScore 10
 End Sub
 
 Sub LeftSlingShot_Timer
@@ -643,6 +734,7 @@ End Sub
 
 Sub Spinner_Spin
 	PlaySound "fx_spinner", 0, .25, AudioPan(Spinner), 0.25, 0, 0, 1, AudioFade(Spinner)
+	AddScore 10
 End Sub
 
 Sub Rubbers_Hit(idx)
