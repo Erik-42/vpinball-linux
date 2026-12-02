@@ -1,0 +1,37 @@
+---
+description: README style for all projects (pong-ai template)
+alwaysApply: true
+---
+
+# README style (mandatory)
+
+Every project MUST have a root `README.md` in the style of
+https://github.com/Erik-42/pong-ai — adapt the top content to the project;
+**never change the Contact block** (badges, BMC, basillecorp, email).
+
+## Required structure
+
+1. `<a name="readme-top"></a>` + centered title, version, logo
+2. `## About` — shields + short pitch + **Highlights**
+3. `## Getting started` — install / run / useful tables
+4. `## Architecture` (or equivalent) when relevant
+5. Optional: Deployment, Documentation, Participate
+6. `## License` — project-accurate (do not copy proprietary terms onto GPL/upstream code)
+7. `## Contact` — **verbatim** from the pong-ai template (same badges / links / BMC / basillecorp / email)
+8. Markdown link definitions at the bottom (update repo-specific shield URLs)
+
+## Logo
+
+- Create `assets/img/logo/<project>-logo.png` (and keep Contact assets under
+  `assets/img/bmc_qr.png`, `assets/logos/corp/logo-basille_corp.svg` when needed).
+- Reference the logo from the README header (`width` ~280–400).
+
+## Language
+
+- Prefer the same language as the reference README (English) for structure;
+  keep project-specific docs links accurate.
+
+## Plugins / subprojects
+
+- Non-trivial plugins get their own `README.md` (+ `NOTICE.md` when legal/status
+  caveats matter), still following About → Getting started → Architecture.
