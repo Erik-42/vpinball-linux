@@ -1,12 +1,7 @@
-# Common files for all architectures
-docs usr/share/doc/vpinball-common/
+# Architecture-independent documentation and examples for the base package
 README.md usr/share/doc/vpinball-common/
 LICENSE usr/share/doc/vpinball-common/
-docs/Installation\ sur\ Linux.md usr/share/doc/vpinball-common/
-docs/IA_ASSISTANT_PLUGIN.md usr/share/doc/vpinball-common/
-debian/iaassistant.conf.example usr/share/doc/vpinball-common/examples/
-
-# Desktop integration (architecture-independent)
-apps/linux/vpinball.desktop usr/share/applications/
-apps/linux/vpinball-editor.desktop usr/share/applications/
-apps/linux/vpinball.svg usr/share/icons/hicolor/scalable/apps/
+PRIVACY.md usr/share/doc/vpinball-common/
+docs/LINUX_INSTALL.md usr/share/doc/vpinball-common/
+docs/FileLayout.md usr/share/doc/vpinball-common/
+docs/Command\ Line.md usr/share/doc/vpinball-common/

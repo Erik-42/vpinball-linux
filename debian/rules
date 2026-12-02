@@ -1,14 +1,20 @@
 #!/usr/bin/make -f
 # -*- makefile -*-
 
-# Uncomment this to turn on verbose mode.
-#export DH_VERBOSE=1
-
-DH_VERBOSITY := 1
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+DEB_HOST_ARCH ?= $(shell dpkg-architecture -qDEB_HOST_ARCH)
+
+# Map Debian arch to VPX ARCH cache value
+VPX_ARCH := x64
+ifeq ($(DEB_HOST_ARCH),arm64)
+	VPX_ARCH := aarch64
+endif
+ifeq ($(DEB_HOST_ARCH),armhf)
+	VPX_ARCH := aarch64
+endif
 
 %:
-	dh $@
+	dh $@ --buildsystem=cmake --builddirectory=build
 
 override_dh_auto_configure:
 	dh_auto_configure -- \
@@ -16,8 +22,9 @@ override_dh_auto_configure:
 		-DBUILD_APP=ON \
 		-DRENDERER=BGFX \
 		-DPLATFORM=linux \
-		-DARCH=x64 \
+		-DARCH=$(VPX_ARCH) \
 		-DENABLE_XR=ON \
+		-DPOST_BUILD_COPY_EXT_LIBS=ON \
 		-DUSE_SYSTEM_LIBS=OFF
 
 override_dh_auto_clean:
@@ -25,20 +32,12 @@ override_dh_auto_clean:
 	rm -rf build/
 
 override_dh_auto_build:
-	dh_auto_build
-	# Build shaders
-	cmake --build build --target vpx-shaders
+	dh_auto_build -- vpinball
 
-override_dh_install:
-	dh_install --fail-missing
+override_dh_auto_install:
+	dh_auto_install
 
 override_dh_shlibdeps:
-	dh_shlibdeps --dpkg-shlibdeps-params=--warnings=6
-
-# Add architecture-specific options
-DEB_HOST_MULTIARCH ?= $(shell dpkg-architecture -qDEB_HOST_MULTIARCH)
-
-ifeq ($(DEB_HOST_ARCH_OS),linux)
-    DEB_CFLAGS_APPEND := -Wl,--no-as-needed
-    DEB_LDFLAGS_APPEND := -Wl,--no-as-needed
-endif
+	# Bundled libs live next to the binary; ignore unresolved private deps noise.
+	dh_shlibdeps --dpkg-shlibdeps-params=--ignore-missing-info || \
+		dh_shlibdeps --dpkg-shlibdeps-params=--warnings=6

@@ -2,8 +2,8 @@
 Version=1.0
 Type=Application
 Name=VPinball – Jouer
-Comment=Lancer Visual Pinball avec une table
-Exec=vpinball -play
+Comment=Lancer Visual Pinball
+Exec=vpinball %f
 Icon=vpinball
 Terminal=false
 Categories=Game;ArcadeGame;

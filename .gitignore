@@ -22,6 +22,12 @@ mono_crash.*
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
+dist/
+tools/cmake-*-linux-x86_64/
+tools/cmake
+tools/cpack
+tools/ctest
+tools/*.tgz
 
 [Dd]ebug/x64/
 [Dd]ebugPublic/x64/

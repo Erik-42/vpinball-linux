@@ -2,12 +2,12 @@
 Version=1.0
 Type=Application
 Name=Visual Pinball X
+GenericName=Pinball Simulator
 Comment=Open source pinball table editor and simulator
 Exec=vpinball %f
 Icon=vpinball
-Categories=Game;Amusement;ArcadeGame;
+Terminal=false
+Categories=Game;ArcadeGame;
 Keywords=pinball;simulator;game;arcade;
 StartupNotify=true
-MimeType=application/x-vpinball-table;x-scheme-handler/vpinball;
-Terminal=false
-X-XUbuntu-Gettext-Domain=vpinball
+MimeType=application/x-vpinball-table;

@@ -1,12 +1,6 @@
-build/VPinballX_BGFX
-build/VPinballX_GL
-*.so
-*.so.*
-plugins/iaassistant/*.so
-plugins/iaassistant/*.so.*
-plugins/iaassistant/*.dylib
-plugins/iaassistant/plugin.cfg
-assets/*
-scripts/*
-docs/*
-debian/iaassistant.conf.example
+# Populated by dh_auto_install / CMake install rules.
+# Keep this file for explicit packaging of shared docs shipped with the binary package.
+usr/lib/vpinball/
+usr/bin/vpinball
+usr/share/applications/
+usr/share/icons/

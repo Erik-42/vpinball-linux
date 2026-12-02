@@ -10,56 +10,44 @@ Build-Depends: debhelper (>= 13), cmake, pkg-config, gcc, g++, make,
                  libhidapi-dev, libusb-1.0-0-dev,
                  libudev-dev, libdrm-dev, libgbm-dev, libwayland-dev,
                  libegl-dev, mesa-vulkan-drivers, libgles2-mesa-dev,
-                 libcurl4-openssl-dev, nlohmann-json3-dev
+                 libcurl4-openssl-dev
 Standards-Version: 4.6.2
-Homepage: https://github.com/vpinball/vpinball
-Vcs-Git: https://github.com/vpinball/vpinball.git
-Vcs-Browser: https://github.com/vpinball/vpinball
+Homepage: https://github.com/Erik-42/vpinball-linux
+Vcs-Git: https://github.com/Erik-42/vpinball-linux.git
+Vcs-Browser: https://github.com/Erik-42/vpinball-linux
 
 Package: vpinball
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, libgl1, libglx0,
-         libopenal1,
+Depends: ${shlibs:Depends}, ${misc:Depends},
+         libgl1, libglx0, libegl1,
          libx11-6, libxext6, libxrandr2, libxinerama1,
          libxcursor1, libxi6, libxss1, libxtst6,
-         libxkbcommon0, libasound2,
-         libhidapi-0,
+         libxkbcommon0, libasound2t64 | libasound2,
          libudev1, libdrm2, libgbm1, libwayland-client0,
-         libegl1,
-         libglx-mesa0, mesa-vulkan-drivers,
-         libcurl4
-Recommends: vpinball-tables, vpinball-docs
-Conflicts: vpinball-legacy
-Description: Visual Pinball X - Pinball simulator
+         mesa-vulkan-drivers
+Recommends: vpinball-common
+Description: Visual Pinball X - pinball simulator (base)
  Visual Pinball X is an open source pinball table editor and simulator.
- It simulates pinball table physics and renders the table with OpenGL.
- Features include:
-  - Pinball table physics simulation
-  - Multiple rendering backends (OpenGL, bgfx)
-  - VR/XR support with OpenXR
-  - Plugin system for DMD, backglass, AI assistant, and other displays
-  - Table logic controlled via Visual Basic Script
-  - Emulation of real pinball machines via PinMAME
-  - AI Assistant plugin for table generation and analysis
+ This package installs the base application for Linux (BGFX build):
+  - binary and bundled runtime libraries under /usr/lib/vpinball
+  - assets and core VBS scripts required at runtime
+  - desktop menu entries
  .
- This package includes the main application, necessary libraries,
- and the IA Assistant plugin for AI-powered table creation.
+ Plugins (PinMAME, DMD, B2S, IA Assistant, etc.) are packaged separately
+ and are not included in this base package.
  .
- Tables are available from community repositories.
+ Tables are provided by the community and are not shipped here.
 
 Package: vpinball-common
 Architecture: all
-Depends: ${misc:Depends}, libcurl4, nlohmann-json3
-Description: Common files for Visual Pinball X
- Architecture-independent files for Visual Pinball X, including:
-  - Documentation including IA Assistant plugin guide
-  - Default configuration files for AI providers
-  - Desktop integration files
-  - Example configurations for AI API keys
+Depends: ${misc:Depends}
+Description: Common documentation for Visual Pinball X
+ Architecture-independent documentation for Visual Pinball X on Linux,
+ including install notes, file layout and command-line reference.
 
 Package: vpinball-dbg
 Section: debug
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, vpinball (= ${binary:Version})
+Depends: ${misc:Depends}, vpinball (= ${binary:Version})
 Description: Debug symbols for Visual Pinball X
- Automatic debugging symbols for the vpinball package.
+ Debugging symbols for the vpinball package.

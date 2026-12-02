@@ -757,6 +757,80 @@ elseif(PLATFORM STREQUAL "linux")
       endif()
    endif()
 
+   # FHS layout for Linux: keep binary, bundled libs, assets and scripts together
+   # because RPATH is $ORIGIN and FileLocator uses SDL_GetBasePath().
+   include(GNUInstallDirs)
+   set(VPX_LINUX_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/vpinball")
+
+   install(TARGETS vpinball
+      RUNTIME DESTINATION "${VPX_LINUX_INSTALL_DIR}"
+   )
+
+   install(DIRECTORY "${CMAKE_SOURCE_DIR}/src/assets/"
+      DESTINATION "${VPX_LINUX_INSTALL_DIR}/assets"
+   )
+   install(DIRECTORY "${CMAKE_SOURCE_DIR}/src/scripts/"
+      DESTINATION "${VPX_LINUX_INSTALL_DIR}/scripts"
+   )
+   install(DIRECTORY "${CMAKE_SOURCE_DIR}/docs/"
+      DESTINATION "${VPX_LINUX_INSTALL_DIR}/docs"
+   )
+
+   set(_vpx_install_runtime_libs
+      libSDL3.so libSDL3.so.0 libSDL3.so.0.4.20
+      libSDL3_ttf.so libSDL3_ttf.so.0 libSDL3_ttf.so.0.2.2
+      libfreeimage.so libfreeimage.so.3.19.0
+      libhidapi-hidraw.so libhidapi-hidraw.so.0 libhidapi-hidraw.so.0.15.0
+      libwinevbs.so libwinevbs.so.0 libwinevbs.so.0.10.4
+   )
+   if(RENDERER STREQUAL "BGFX")
+      list(APPEND _vpx_install_runtime_libs libbgfx.so)
+      if(ENABLE_XR)
+         list(APPEND _vpx_install_runtime_libs
+            libopenxr_loader.so libopenxr_loader.so.1
+            libopenxr_loader.so.1.1 libopenxr_loader.so.1.1.63
+         )
+      endif()
+   endif()
+
+   foreach(_lib IN LISTS _vpx_install_runtime_libs)
+      if(EXISTS "${RUNTIME_LIBS_DIR}/${_lib}")
+         install(FILES "${RUNTIME_LIBS_DIR}/${_lib}"
+            DESTINATION "${VPX_LINUX_INSTALL_DIR}"
+         )
+      endif()
+   endforeach()
+
+   install(FILES
+      "${CMAKE_SOURCE_DIR}/apps/linux/vpinball.desktop"
+      "${CMAKE_SOURCE_DIR}/apps/linux/vpinball-editor.desktop"
+      DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
+   )
+   install(FILES "${CMAKE_SOURCE_DIR}/apps/linux/vpinball.svg"
+      DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps"
+   )
+   if(EXISTS "${CMAKE_SOURCE_DIR}/apps/linux/vpinball-256.png")
+      install(FILES "${CMAKE_SOURCE_DIR}/apps/linux/vpinball-256.png"
+         DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps"
+         RENAME vpinball.png
+      )
+   endif()
+
+   # Stable command name independent of renderer output name (VPinballX_BGFX / VPinballX_GL)
+   install(CODE "
+      set(_bindir \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
+      set(_libdir \"\$ENV{DESTDIR}${CMAKE_INSTALL_PREFIX}/${VPX_LINUX_INSTALL_DIR}\")
+      file(MAKE_DIRECTORY \"\${_bindir}\")
+      file(GLOB _vpx_bins \"\${_libdir}/VPinballX_*\")
+      list(LENGTH _vpx_bins _vpx_bins_len)
+      if(_vpx_bins_len GREATER 0)
+         list(GET _vpx_bins 0 _vpx_bin)
+         get_filename_component(_vpx_bin_name \"\${_vpx_bin}\" NAME)
+         file(CREATE_LINK \"\${_vpx_bin_name}\" \"\${_libdir}/vpinball\" SYMBOLIC)
+         file(CREATE_LINK \"../${VPX_LINUX_INSTALL_DIR}/vpinball\" \"\${_bindir}/vpinball\" SYMBOLIC)
+      endif()
+   ")
+
 # iOS and Android libvpinball build
 
 elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM STREQUAL "android")
