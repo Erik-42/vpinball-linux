@@ -3,83 +3,73 @@
 <br />
 <div align="center">
   <h1>IA Assistant</h1>
-  <h4>Plugin Visual Pinball X — Version 1.0.0</h4>
+  <h4>Plugin Visual Pinball X Linux — Version 1.0.0</h4>
 </div>
 
 ## About
 
-**IA Assistant** is an AI-powered helper plugin for Visual Pinball X. It targets table analysis, element suggestions, theme ideas, and improvement hints while editing or reviewing pinball tables.
-
-Status on Linux: sources and `plugin.cfg` are present under `plugins/iaassistant/`. A loadable `plugin-*.so` may still be missing until the plugin is built for the Linux plugin API — see [NOTICE.md](NOTICE.md).
+**IA Assistant** is a Linux MsgPlugin for Visual Pinball X: table context analysis and AI suggestions via local Ollama or remote OpenAI-compatible APIs.
 
 **Highlights**
 
-- Table analysis and improvement suggestions
-- Element / theme generation helpers
-- Multiple AI providers (FreeLLM API, FCC, local Ollama, OpenAI)
-- Shortcut intent: `Ctrl+I` (see `plugin.cfg`)
+- MsgPlugin load/unload (`IAAssistantPluginLoad`)
+- Settings: provider, URL, API key, model, auto-analyze on game start
+- VPZ folder analysis (`table.json` + `parts/`)
+- HTTP via system `curl` (no libcurl-dev)
+
+Roadmap: [ROADMAP.md](ROADMAP.md) · Notice: [NOTICE.md](NOTICE.md)
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Getting started
 
-### Location
+### Test without VPX (CLI)
 
-```text
-plugins/iaassistant/
-  plugin.cfg
-  ia_assistant.cpp / .h
-  ai_client.cpp
-  table_analyzer.cpp
-  common.h
+```bash
+./plugins/iaassistant/tools/build-cli.sh
+./plugins/iaassistant/tools/iaassistant-cli analyze src/assets/exampleTable.vpz
+# AI (needs Ollama or remote provider):
+ollama serve   # other terminal
+IA_PROVIDER=local ./plugins/iaassistant/tools/iaassistant-cli ask "Ping"
+IA_PROVIDER=local ./plugins/iaassistant/tools/iaassistant-cli suggest src/assets/exampleTable.vpz
 ```
 
-### Configuration (`plugin.cfg`)
+### Build plugin (.so)
 
-| Key | Meaning |
-|-----|---------|
-| Default provider | `freellmapi` |
-| FreeLLM | `https://api.freellmapi.com/v1` |
-| FCC | `https://api.fcc.dev` |
-| Local | `http://localhost:11434` (Ollama) |
-
-User config example (JSON):
-
-```json
-{
-  "api_provider": "freellmapi",
-  "api_key": "YOUR_KEY",
-  "api_base_url": "https://api.freellmapi.com/v1",
-  "temperature": 0.7,
-  "max_tokens": 2048
-}
+```bash
+cmake -DCMAKE_BUILD_TYPE=Release -B build
+cmake --build build --target IAAssistantPlugin -j"$(nproc)"
+# → build/plugins/iaassistant/plugin-iaassistant.so
 ```
 
-Suggested path: `~/.config/vpinball/iaassistant.conf` (or next to tables under `…/iaassistant/config.json` depending on build).
+Copy next to the VPX `plugins/iaassistant/` tree (with `plugin.cfg`).
 
-### Usage (when the plugin is loaded)
+### Enable
 
-1. Start Visual Pinball X with plugins enabled.
-2. Open **Plugins → IA Assistant** (or use the configured shortcut).
-3. Pick a provider, then analyze the current table or request suggestions.
+1. Launch VPX → F12 / settings → Plugins → enable **IA Assistant**
+2. Set **Provider** (`local` default = Ollama on `http://127.0.0.1:11434`)
+3. Optional: `~/.config/vpinball/iaassistant.conf` JSON
+4. Start a table → notification « IA Assistant ready »
+5. Enable **AutoAnalyze** to run analysis on game start
 
-Longer guide: [docs/IA_ASSISTANT_PLUGIN.md](../../docs/IA_ASSISTANT_PLUGIN.md).
+### Providers
+
+| Provider | Notes |
+|----------|--------|
+| `local` | Ollama `/api/chat` (default) |
+| `freellmapi` | OpenAI-compatible chat completions |
+| `openai` | `https://api.openai.com/v1` |
+| `fcc` | FCC-compatible base URL |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ## Architecture
 
-- Entry / lifecycle: `ia_assistant.cpp`
-- AI HTTP client: `ai_client.cpp`
-- Table inspection helpers: `table_analyzer.cpp`
-- Shared types / config: `ia_assistant.h`, `common.h`
+- `ia_assistant.cpp` — MsgPlugin + settings + game-start hook
+- `ai_client.cpp` — Config + HTTP clients
+- `table_analyzer.cpp` — VPZ path analysis
+- `plugin.cfg` — id `IAAssistant` → `IAAssistantPluginLoad`
 
-Current sources still reflect a Windows-oriented plugin surface (`__declspec`, HWND). Linux packaging expects a MsgPlugin-style `plugin-iaassistant.so` + `plugin.cfg` like the other plugins in this tree.
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-## License / notice
-
-See [NOTICE.md](NOTICE.md). Upstream Visual Pinball licensing applies to VPX itself ([LICENSE](../../LICENSE)).
+Linux only — Windows Win32 UI path removed.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

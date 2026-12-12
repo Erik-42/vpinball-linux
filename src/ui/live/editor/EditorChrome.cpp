@@ -83,13 +83,13 @@ void EditorChrome::RenderToolShelf(const AreaRect &viewportContent)
    const AreaRect &rect = (vp != nullptr) ? vp->m_imageRect : viewportContent;
    const ImVec2 pos(rect.x0 + 6.f * dpi, rect.y0 + 5.f * dpi);
 
-   // Estimated size (the window auto resizes): 4 edit modes, a separator, add part, orientation toggle
+   // Estimated size (the window auto resizes): edit modes, measure, add part, orientation, AI
    const float pad = 3.f * dpi;
    const float gap = 2.f * dpi;
    const float button = ToolButtonSize * dpi;
    const float sepHeight = ToolGroupGap * dpi;
    const float estWidth = button + 2.f * pad;
-   const float estHeight = 6.f * button + 4.f * gap + 2.f * sepHeight + 2.f * pad;
+   const float estHeight = 7.f * button + 5.f * gap + 3.f * sepHeight + 2.f * pad;
    // Do not overlap the nav cube side (too narrow viewport) nor the F9 Adjust Last panel at the bottom left (last frame rect, if shown)
    if (rect.Width() < estWidth + 220.f * dpi || pos.y + estHeight > rect.y1 - 8.f * dpi)
       return;
@@ -161,6 +161,24 @@ void EditorChrome::RenderToolShelf(const AreaRect &viewportContent)
             vp->m_gizmoMode = local ? ImGuizmo::WORLD : ImGuizmo::LOCAL;
          Tip(local ? "Orientation: Local" : "Orientation: Global", nullptr, local ? "Click to switch to Global." : "Click to switch to Local.");
          ImGui::EndDisabled();
+      }
+
+      // Separator + AI Assistant (editor-wide chat / analyze / apply script)
+      {
+         const ImVec2 sp = ImGui::GetCursorScreenPos();
+         ImGui::GetWindowDrawList()->AddLine(ImVec2(sp.x + 3.f * dpi, sp.y + 0.5f * sepHeight), ImVec2(sp.x + button - 3.f * dpi, sp.y + 0.5f * sepHeight), EditorTheme::TabActive, 1.f);
+         ImGui::Dummy(ImVec2(button, sepHeight));
+      }
+      {
+         const bool iaOpen = editor.m_liveUI.IsIAAssistantOpened();
+         if (ToolButton(ICON_LC_ATOM, iaOpen))
+         {
+            if (iaOpen)
+               editor.m_liveUI.m_iaAssistantUI.Close();
+            else
+               editor.m_liveUI.m_iaAssistantUI.Open();
+         }
+         Tip("IA Assistant", "Ctrl+Shift+A", "Chat IA avec contexte table / sélection / debugger");
       }
    }
    ImGui::End();
@@ -507,6 +525,29 @@ void EditorChrome::RenderMenuBar()
                         setStates(collection->GetParts(), states[i]);
                   ImGui::EndMenu();
                }
+            }
+            ImGui::EndMenu();
+         }
+         ImGui::Separator();
+         if (ImGui::BeginMenu(ICON_LC_ATOM " IA Assistant"))
+         {
+            if (ImGui::MenuItem(ICON_LC_ATOM " Ouvrir le chat…", "Ctrl+Shift+A"))
+               editor.m_liveUI.m_iaAssistantUI.Open();
+            if (ImGui::MenuItem(ICON_LC_SEARCH " Analyser la table"))
+               editor.m_liveUI.m_iaAssistantUI.RequestAnalyzeTable();
+            if (ImGui::MenuItem(ICON_LC_LIGHTBULB " Suggestions d'amélioration"))
+               editor.m_liveUI.m_iaAssistantUI.RequestSuggestTable();
+            ImGui::Separator();
+            if (ImGui::MenuItem(ICON_LC_LAYERS " Attacher contexte table"))
+            {
+               editor.m_liveUI.m_iaAssistantUI.Open();
+               editor.m_liveUI.m_iaAssistantUI.InjectTableContext();
+            }
+            if (ImGui::MenuItem(ICON_LC_MOUSE_POINTER_2 " Attacher sélection", nullptr, false,
+                   editor.m_selection.GetType() == Selection::S_EDITABLE))
+            {
+               editor.m_liveUI.m_iaAssistantUI.Open();
+               editor.m_liveUI.m_iaAssistantUI.InjectSelectionContext();
             }
             ImGui::EndMenu();
          }

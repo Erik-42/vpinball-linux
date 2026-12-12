@@ -152,10 +152,44 @@ void DebuggerUI::Update()
          g_settingsService.GetAppSettings().SetEditor_ThrowBallMass(m_ballMass, false);
       }
 
-      // Console output
+      // Console output (main field)
       ImGui::Separator();
-      if (IconButtonInk(ICON_LC_TRASH_2 " Clear", "##ClearLog"))
+      if (IconButtonInk(ICON_LC_COPY, "##CopyLog"))
+      {
+         string dump;
+         dump.reserve(m_log.size() * 64);
+         for (const string &line : m_log)
+         {
+            dump += line;
+            dump += '\n';
+         }
+         ImGui::SetClipboardText(dump.c_str());
+         m_liveUI.PushNotification("Debugger: log copié", 2000);
+      }
+      if (ImGui::IsItemHovered())
+         ImGui::SetTooltip("Copier tout le champ principal (log)");
+      ImGui::SameLine();
+      if (IconButtonInk(ICON_LC_ATOM, "##AskAILog"))
+      {
+         string dump;
+         dump.reserve(m_log.size() * 64);
+         // Cap context size so Ollama stays responsive
+         const size_t start = m_log.size() > 200 ? m_log.size() - 200 : 0;
+         for (size_t i = start; i < m_log.size(); ++i)
+         {
+            dump += m_log[i];
+            dump += '\n';
+         }
+         m_liveUI.m_iaAssistantUI.Open(dump, "Explique ou diagnostique ces logs debugger VPX (français, concis).");
+         m_liveUI.PushNotification("IA: chat ouvert avec le log debugger", 2500);
+      }
+      if (ImGui::IsItemHovered())
+         ImGui::SetTooltip("Ouvrir un chat IA avec le champ principal");
+      ImGui::SameLine();
+      if (IconButtonInk(ICON_LC_TRASH_2, "##ClearLog"))
          m_log.clear();
+      if (ImGui::IsItemHovered())
+         ImGui::SetTooltip("Effacer le log");
       ImGui::SameLine();
       ImGui::Checkbox("Auto-scroll", &m_autoScroll);
       ImGui::BeginChild("LogPane", ImVec2(0.f, -ImGui::GetFrameHeightWithSpacing()), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);

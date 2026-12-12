@@ -889,7 +889,15 @@ void EditorUI::RenderUI()
       }
       else if (ImGui::IsKeyPressed(ImGuiKey_A))
       {
-         if (io.KeyAlt && !io.KeyCtrl && !io.KeyShift)
+         if (io.KeyCtrl && io.KeyShift && !io.KeyAlt)
+         {
+            // Tools > IA Assistant chat
+            if (m_liveUI.IsIAAssistantOpened())
+               m_liveUI.m_iaAssistantUI.Close();
+            else
+               m_liveUI.m_iaAssistantUI.Open();
+         }
+         else if (io.KeyAlt && !io.KeyCtrl && !io.KeyShift)
             ClearSelection();
          else if (!io.KeyCtrl && !io.KeyAlt && !io.KeyShift)
          {

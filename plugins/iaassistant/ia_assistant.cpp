@@ -1,201 +1,192 @@
-// IA Assistant Plugin - Main entry point for Visual Pinball X
-// AI-powered table assistant
+// license:GPLv3+
+// IA Assistant — Linux MsgPlugin entry point
 
 #include "ia_assistant.h"
-#include "common.h"
-#include <plugin.h>
-#include <vpsupport.h>
-#include <commctrl.h>
-#include <string>
+
+#include "plugins/MsgPlugin.h"
+#include "plugins/VPXPlugin.h"
+#include "plugins/LoggingPlugin.h"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
 #include <memory>
-#include <fstream>
+#include <string>
+#include <thread>
 
-// Version du plugin
-#define PLUGIN_VERSION "1.0.0"
-#define PLUGIN_NAME "IA Assistant"
+namespace {
 
-struct IAAssistantPlugin {
-    std::unique_ptr<iaassistant::Config> config;
-    std::unique_ptr<iaassistant::IClientAI> client;
-    HWND hwnd_dialog;
-};
+const MsgPluginAPI* msgApi = nullptr;
+VPXPluginAPI* vpxApi = nullptr;
+uint32_t endpointId = 0;
+unsigned int getVpxApiId = 0;
+unsigned int onGameStartId = 0;
+unsigned int onGameEndId = 0;
 
-static IAAssistantPlugin* g_plugin = nullptr;
+std::unique_ptr<iaassistant::Config> g_config;
+std::unique_ptr<iaassistant::IClientAI> g_client;
+std::atomic<bool> g_alive { false };
+std::atomic<bool> g_analyze_running { false };
 
-// Fonctions principales du plugin
+LPI_IMPLEMENT_CPP
 
-extern "C" __declspec(dllexport) int VPinballPluginInfo()
+MSGPI_STRING_VAL_SETTING(providerProp, "Provider", "AI Provider",
+   "local | freellmapi | fcc | openai", true, "local", 64);
+MSGPI_STRING_VAL_SETTING(apiBaseProp, "ApiBaseUrl", "API Base URL",
+   "Empty = provider default (Ollama http://127.0.0.1:11434)", true, "", 512);
+MSGPI_STRING_VAL_SETTING(apiKeyProp, "ApiKey", "API Key",
+   "Optional for local Ollama", true, "", 512);
+MSGPI_STRING_VAL_SETTING(modelProp, "Model", "Model name",
+   "e.g. llama3.1:latest", true, "llama3.1:latest", 128);
+MSGPI_BOOL_VAL_SETTING(autoAnalyzeProp, "AutoAnalyze", "Analyze table on game start",
+   "Runs AI analysis in background when a table starts (does not block launch)", true, false);
+
+void reload_client_from_settings()
 {
-    return 0;
+   iaassistant::Config cfg = iaassistant::Config::load(iaassistant::Config::default_config_path());
+   if (providerProp_Get() && *providerProp_Get())
+      cfg.api_provider = providerProp_Get();
+   if (apiBaseProp_Get())
+      cfg.api_base_url = apiBaseProp_Get();
+   if (apiKeyProp_Get())
+      cfg.api_key = apiKeyProp_Get();
+   if (modelProp_Get() && *modelProp_Get())
+      cfg.model = modelProp_Get();
+   // Prefer snappy local defaults even if an old conf still has huge timeouts
+   if (cfg.api_provider == "local" || cfg.api_provider.empty()) {
+      if (cfg.timeout_seconds > 120)
+         cfg.timeout_seconds = 120;
+      if (cfg.max_tokens > 384)
+         cfg.max_tokens = 384;
+   }
+   g_config = std::make_unique<iaassistant::Config>(cfg);
+   g_client = iaassistant::create_client(*g_config);
+   cfg.save(iaassistant::Config::default_config_path());
 }
 
-extern "C" __declspec(dllexport) int GetPluginVersion()
+std::string current_table_path()
 {
-    return 1;  // Version du plugin
+   if (!vpxApi)
+      return {};
+   VPXTableInfo info {};
+   vpxApi->GetTableInfo(&info);
+   return info.path ? std::string(info.path) : std::string();
 }
 
-extern "C" __declspec(dllexport) const char* GetPluginName()
+void notify(const std::string& msg, int ms = 6000)
 {
-    return PLUGIN_NAME;
+   if (vpxApi)
+      vpxApi->PushNotification(msg.c_str(), ms);
+   LPI_LOGI_CPP(msg);
 }
 
-extern "C" __declspec(dllexport) const char* GetPluginDescription()
+void run_analyze_async()
 {
-    return "AI-powered assistant for pinball table creation and editing";
+   if (!g_client) {
+      notify("IA Assistant: client not ready");
+      return;
+   }
+   if (g_analyze_running.exchange(true)) {
+      notify("IA Assistant: analysis already running…", 3000);
+      return;
+   }
+
+   const std::string path = current_table_path();
+   // Snapshot client config for the worker (settings reload stays on main thread)
+   iaassistant::Config cfg = g_config ? *g_config : iaassistant::Config {};
+   notify("IA Assistant: analyzing in background…", 4000);
+
+   std::thread([path, cfg]() {
+      struct Guard {
+         ~Guard() { g_analyze_running = false; }
+      } guard;
+
+      if (!g_alive.load())
+         return;
+
+      auto client = iaassistant::create_client(cfg);
+      iaassistant::TableAnalysis analysis = iaassistant::analyze_table_path(path);
+      if (analysis.elements.empty() && path.empty()) {
+         if (g_alive.load())
+            notify("IA Assistant: no table loaded");
+         return;
+      }
+
+      iaassistant::AIResult result = client->analyze_table(analysis);
+      if (!g_alive.load())
+         return;
+
+      if (!result.success) {
+         notify(std::string("IA Assistant error: ") + result.error_message, 10000);
+         return;
+      }
+      std::string preview = result.response;
+      if (preview.size() > 280)
+         preview = preview.substr(0, 277) + "...";
+      notify(preview, 14000);
+   }).detach();
 }
 
-extern "C" __declspec(dllexport) void InitializePlugin(HWND hwnd_parent)
+void onGameStart(const unsigned int, void*, void*)
 {
-    g_plugin = new IAAssistantPlugin();
-
-    // Charger la configuration
-    std::string config_path = GetVPinballTablesPath();
-    config_path += "/iaassistant/config.json";
-
-    if (std::filesystem::exists(config_path)) {
-        g_plugin->config = std::make_unique<iaassistant::Config>(
-            iaassistant::Config::load(config_path)
-        );
-    } else {
-        g_plugin->config = std::make_unique<iaassistant::Config>();
-        g_plugin->config->api_provider = "freellmapi";
-    }
-
-    // Créer le client IA
-    g_plugin->client = iaassistant::create_client(*g_plugin->config);
+   reload_client_from_settings();
+   notify(std::string("IA Assistant ready (") + (g_client ? g_client->provider_name() : "?") + ")");
+   if (autoAnalyzeProp_Val)
+      run_analyze_async();
 }
 
-extern "C" __declspec(dllexport) void ProcessPlugin()
+void onGameEnd(const unsigned int, void*, void*)
 {
-    // Point d'extension principal - appelé chaque frame
-    // Peut être utilisé pour des opérations asynchrones
 }
 
-extern "C" __declspec(dllexport) void ShutdownPlugin()
+} // namespace
+
+MSGPI_EXPORT void MSGPIAPI IAAssistantPluginLoad(const uint32_t sessionId, const MsgPluginAPI* api)
 {
-    if (g_plugin) {
-        delete g_plugin;
-        g_plugin = nullptr;
-    }
+   msgApi = api;
+   endpointId = sessionId;
+   LPISetup(endpointId, msgApi);
+   g_alive = true;
+
+   msgApi->RegisterSetting(endpointId, &providerProp);
+   msgApi->RegisterSetting(endpointId, &apiBaseProp);
+   msgApi->RegisterSetting(endpointId, &apiKeyProp);
+   msgApi->RegisterSetting(endpointId, &modelProp);
+   msgApi->RegisterSetting(endpointId, &autoAnalyzeProp);
+
+   msgApi->BroadcastMsg(endpointId, getVpxApiId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_API), &vpxApi);
+   msgApi->SubscribeMsg(endpointId, onGameStartId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_START), onGameStart, nullptr);
+   msgApi->SubscribeMsg(endpointId, onGameEndId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_GAME_END), onGameEnd, nullptr);
+
+   reload_client_from_settings();
+   LPI_LOGI_CPP("IA Assistant plugin loaded (Linux MsgPlugin)");
+
+   // Warm local Ollama in background so AutoAnalyze does not hit a cold runner.
+   if (g_config && (g_config->api_provider == "local" || g_config->api_provider.empty())) {
+      iaassistant::Config cfg = *g_config;
+      std::thread([cfg]() {
+         auto client = iaassistant::create_client(cfg);
+         (void)client->call("ok");
+      }).detach();
+   }
 }
 
-// Interface utilisateur - fenêtre de dialogue
-extern "C" __declspec(dllexport) void ShowOptionsDialog(HWND hwnd_parent)
+MSGPI_EXPORT void MSGPIAPI IAAssistantPluginUnload()
 {
-    if (!g_plugin) return;
+   g_alive = false;
+   // Give a detached worker a moment to notice unload before we drop APIs
+   for (int i = 0; i < 50 && g_analyze_running.load(); ++i)
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
-    // Afficher le dialogue de configuration
-    DialogBox(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_OPTIONS), hwnd_parent, OptionsDialogProc);
-}
-
-extern "C" __declspec(dllexport) void AnalyzeCurrentTable()
-{
-    if (!g_plugin || !g_plugin->client) return;
-
-    // Analyser la table active
-    iaassistant::TableAnalysis analysis;
-    analysis.filename = GetCurrentTableName();
-
-    auto result = g_plugin->client->analyze_table(analysis);
-
-    if (result.success) {
-        MessageBox(NULL,
-            ("Analysis result:\n" + result.response).c_str(),
-            "Table Analysis",
-            MB_OK | MB_ICONINFORMATION);
-    }
-}
-
-extern "C" __declspec(dllexport) void GenerateTable(const char* theme, difficulty_level difficulty)
-{
-    if (!g_plugin || !g_plugin->client) return;
-
-    iaassistant::GenerationOptions options;
-    options.theme = theme ? theme : "Generic";
-
-    switch (difficulty) {
-        case DIFFICULTY_BEGINNER:
-            options.difficulty = iaassistant::GenerationOptions::Difficulty::BEGINNER;
-            break;
-        case DIFFICULTY_EXPERT:
-            options.difficulty = iaassistant::GenerationOptions::Difficulty::EXPERT;
-            break;
-        default:
-            options.difficulty = iaassistant::GenerationOptions::Difficulty::INTERMEDIATE;
-            break;
-    }
-
-    auto result = g_plugin->client->generate_elements(options);
-
-    if (result.success) {
-        // Appliquer les éléments générés à la table
-        ApplyGeneratedElements(result.metadata);
-    }
-}
-
-// Fonctions utilitaires
-
-std::string GetVPinballTablesPath()
-{
-    // Retourne le chemin des dossiers tables
-    char path[MAX_PATH];
-    SHGetFolderPath(NULL, CSIDL_PERSONAL, NULL, 0, path);
-    return std::string(path) + "/VPinball/Tables";
-}
-
-std::string GetCurrentTableName()
-{
-    // Retourne le nom de la table actuellement chargée
-    return "current_table.vpx";
-}
-
-void ApplyGeneratedElements(const nlohmann::json& elements)
-{
-    // Applique les éléments IA générés à la table en cours
-    // Cette fonction modifierait le .vpx en temps réel
-}
-
-// Dialogue d'options
-INT_PTR CALLBACK OptionsDialogProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
-{
-    switch (msg) {
-        case WM_INITDIALOG:
-            // Initialiser les contrôles avec la config
-            SetEditText(hwnd, IDC_EDIT_API_PROVIDER, g_plugin->config->api_provider.c_str());
-            return (INT_PTR)TRUE;
-
-        case WM_COMMAND:
-            if (LOWORD(wParam) == IDOK) {
-                // Sauvegarder la configuration
-                iaassistant::Config new_config;
-                new_config.api_provider = GetEditText(hwnd, IDC_EDIT_API_PROVIDER);
-                new_config.api_key = GetEditText(hwnd, IDC_EDIT_API_KEY);
-
-                // Sauvegarder dans fichier
-                std::ofstream out("config.json");
-                out << nlohmann::json(*new_config);
-                out.close();
-
-                EndDialog(hwnd, IDOK);
-                return (INT_PTR)TRUE;
-            }
-            if (LOWORD(wParam) == IDCANCEL) {
-                EndDialog(hwnd, IDCANCEL);
-                return (INT_PTR)TRUE;
-            }
-            break;
-    }
-    return (INT_PTR)FALSE;
-}
-
-std::string GetEditText(HWND hwnd, int ctrl_id)
-{
-    char buffer[1024];
-    GetDlgItemText(hwnd, ctrl_id, buffer, sizeof(buffer));
-    return std::string(buffer);
-}
-
-void SetEditText(HWND hwnd, int ctrl_id, const std::string& text)
-{
-    SetDlgItemText(hwnd, ctrl_id, text.c_str());
+   if (msgApi) {
+      msgApi->UnsubscribeMsg(onGameStartId, onGameStart, nullptr);
+      msgApi->UnsubscribeMsg(onGameEndId, onGameEnd, nullptr);
+      msgApi->ReleaseMsgID(getVpxApiId);
+      msgApi->ReleaseMsgID(onGameStartId);
+      msgApi->ReleaseMsgID(onGameEndId);
+   }
+   g_client.reset();
+   g_config.reset();
+   vpxApi = nullptr;
+   msgApi = nullptr;
 }

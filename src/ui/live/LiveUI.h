@@ -16,6 +16,7 @@
 #include "PlumbOverlay.h"
 #include "BallControl.h"
 #include "DebuggerUI.h"
+#include "IAAssistantUI.h"
 
 struct UIListGeometry;
 
@@ -57,6 +58,10 @@ public:
    // Debugger (play/pause/step, ball control, script console)
    DebuggerUI m_debuggerUI;
    bool IsDebuggerOpened() const { return m_debuggerUI.IsOpened(); }
+
+   // In-editor / in-game AI chat (Ollama / configured provider)
+   IAAssistantUI m_iaAssistantUI;
+   bool IsIAAssistantOpened() const { return m_iaAssistantUI.IsOpened(); }
 
    // Editor UI
    VPX::EditorUI::EditorUI m_editorUI;

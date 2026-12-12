@@ -5,6 +5,31 @@ set -euo pipefail
 VPINBALL_BIN="${VPINBALL_BIN:-vpinball}"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 
+# Prefer Intel iGPU for Vulkan when NVIDIA proprietary is unstable (common Optimus
+# Xid 13 / VK_ERROR_DEVICE_LOST during texture upload). Override with:
+#   VPINBALL_VK_ICD=/path/to/icd.json  or  VPINBALL_USE_NVIDIA=1
+if [[ "${VPINBALL_USE_NVIDIA:-0}" != "1" ]]; then
+   _intel_icd=""
+   for _cand in \
+      /usr/share/vulkan/icd.d/intel_icd.x86_64.json \
+      /usr/share/vulkan/icd.d/intel_icd.json \
+      /etc/vulkan/icd.d/intel_icd.json
+   do
+      if [[ -f "${_cand}" ]]; then
+         _intel_icd="${_cand}"
+         break
+      fi
+   done
+   if [[ -n "${VPINBALL_VK_ICD:-}" && -f "${VPINBALL_VK_ICD}" ]]; then
+      export VK_ICD_FILENAMES="${VPINBALL_VK_ICD}"
+   elif [[ -n "${_intel_icd}" ]]; then
+      export VK_ICD_FILENAMES="${_intel_icd}"
+   fi
+   export __NV_PRIME_RENDER_OFFLOAD="${__NV_PRIME_RENDER_OFFLOAD:-0}"
+   export DRI_PRIME="${DRI_PRIME:-0}"
+   unset _intel_icd _cand
+fi
+
 # Resolve tables + help next to the real binary when possible
 resolve_app_dir() {
    local bin path
@@ -38,6 +63,15 @@ if [[ -z "${TABLES_DIR}" ]]; then
    done
 fi
 
+# Tables opened through the file dialog are remembered here so they show up in
+# the picker list on the next run.
+STATE_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/VPinballX"
+RECENT_FILE="${VPINBALL_RECENT_TABLES:-${STATE_DIR}/recent-tables.txt}"
+RECENT_MAX=20
+# Folder of the last table opened through the file dialog, reused as the
+# dialog start folder.
+LAST_DIR_FILE="${STATE_DIR}/last-table-dir.txt"
+
 HELP_FILE=""
 for candidate in \
    "${APP_DIR}/docs/vpinball-help.txt" \
@@ -59,6 +93,8 @@ CHOISIR UNE TABLE
 1. Une liste propose les tables fournies avec VPX.
 2. Sélectionnez une table puis validez.
 3. Ou choisissez « Autre fichier… » pour ouvrir un .vpx / .vpz.
+4. Les tables ouvertes ainsi (★) restent dans la liste aux lancements suivants.
+5. Le sélecteur de fichier se rouvre dans le dernier dossier utilisé.
 
 TOUCHES PAR DÉFAUT
   Shift gauche ........ Flipper gauche
@@ -101,6 +137,72 @@ show_help() {
    return "${rc}"
 }
 
+# Display name for a table path (nested .vpz packs keep their folder name).
+table_label() {
+   local path="$1" parent
+   parent="$(basename "$(dirname "${path}")")"
+   case "${parent}" in
+      *.vpz | *.VPZ) printf '%s / %s\n' "${parent}" "$(basename "${path}")" ;;
+      *) printf '%s\n' "$(basename "${path}")" ;;
+   esac
+}
+
+# Tables remembered from the file dialog, most recent first.
+# Skips entries whose file disappeared.
+list_recent_tables() {
+   local path
+   [[ -f "${RECENT_FILE}" ]] || return 0
+   while IFS= read -r path; do
+      [[ -n "${path}" && -e "${path}" ]] || continue
+      printf '★ %s\t%s\n' "$(table_label "${path}")" "${path}"
+   done < "${RECENT_FILE}"
+}
+
+# Move a table to the top of the remembered list (dedup, prune, cap).
+remember_table() {
+   local path="$1" tmp line
+
+   [[ -n "${path}" && -e "${path}" ]] || return 0
+   mkdir -p "$(dirname "${RECENT_FILE}")" 2>/dev/null || return 0
+   tmp="$(mktemp "${RECENT_FILE}.XXXXXX" 2>/dev/null)" || return 0
+
+   {
+      printf '%s\n' "${path}"
+      if [[ -f "${RECENT_FILE}" ]]; then
+         while IFS= read -r line; do
+            if [[ -n "${line}" && -e "${line}" ]]; then
+               printf '%s\n' "${line}"
+            fi
+         done < "${RECENT_FILE}"
+      fi
+   } | awk -v max="${RECENT_MAX}" '!seen[$0]++ && n < max { print; n++ }' >"${tmp}"
+
+   mv "${tmp}" "${RECENT_FILE}" 2>/dev/null || rm -f "${tmp}"
+   return 0
+}
+
+# Folder to start the file dialog in: last one used, else the bundled tables.
+last_table_dir() {
+   local dir=""
+   if [[ -f "${LAST_DIR_FILE}" ]]; then
+      dir="$(head -n 1 "${LAST_DIR_FILE}" 2>/dev/null || true)"
+   fi
+   if [[ -n "${dir}" && -d "${dir}" ]]; then
+      printf '%s\n' "${dir}"
+      return 0
+   fi
+   printf '%s\n' "${TABLES_DIR:-${HOME}}"
+}
+
+remember_table_dir() {
+   local dir
+   dir="$(dirname "$1")"
+   [[ -d "${dir}" ]] || return 0
+   mkdir -p "$(dirname "${LAST_DIR_FILE}")" 2>/dev/null || return 0
+   printf '%s\n' "${dir}" >"${LAST_DIR_FILE}" 2>/dev/null || true
+   return 0
+}
+
 collect_bundled_tables() {
    local f name
    [[ -d "${TABLES_DIR}" ]] || return 0
@@ -120,17 +222,35 @@ collect_bundled_tables() {
 }
 
 # Prints selected path, "OTHER".
-# Returns: 0 ok, 1 cancel/quit, 3 no bundled tables available.
+# Returns: 0 ok, 1 cancel/quit, 3 no table available.
 pick_from_bundled() {
-   local rows=() label path choice
-   local -a labels paths
+   local rows=() label path choice key display n i
+   local -a labels=() paths=()
+   local -A seen_path=() used_label=()
 
+   # Remembered tables first, then tables bundled with VPX.
    while IFS=$'\t' read -r label path; do
       [[ -n "${label}" && -n "${path}" ]] || continue
-      labels+=("${label}")
+      key="$(readlink -f -- "${path}" 2>/dev/null || true)"
+      [[ -n "${key}" ]] || key="${path}"
+      if [[ -n "${seen_path[${key}]:-}" ]]; then
+         continue
+      fi
+      seen_path["${key}"]=1
+
+      # Same file name in two folders: keep the labels distinguishable.
+      display="${label}"
+      n=2
+      while [[ -n "${used_label[${display}]:-}" ]]; do
+         display="${label} (${n})"
+         n=$((n + 1))
+      done
+      used_label["${display}"]=1
+
+      labels+=("${display}")
       paths+=("${path}")
-      rows+=("${label}")
-   done < <(collect_bundled_tables)
+      rows+=("${display}")
+   done < <(list_recent_tables; collect_bundled_tables)
 
    if ((${#labels[@]} == 0)); then
       return 3
@@ -143,7 +263,7 @@ pick_from_bundled() {
    if command -v zenity >/dev/null 2>&1; then
       choice="$(zenity --list \
          --title="Choisir une table Visual Pinball" \
-         --text="Tables fournies avec Visual Pinball X :" \
+         --text="Choisissez une table — ★ = ajoutée via « Autre fichier… »" \
          --column="Table" \
          --width=560 --height=400 \
          --ok-label="Jouer" \
@@ -151,8 +271,13 @@ pick_from_bundled() {
          "${rows[@]}" \
          2>/dev/null || true)"
    elif command -v kdialog >/dev/null 2>&1; then
-      choice="$(kdialog --title "Choisir une table Visual Pinball" --menu "Tables :" \
-         $(i=0; for l in "${labels[@]}"; do printf '%s %q ' "$i" "$l"; i=$((i+1)); done) \
+      local -a menu=()
+      for i in "${!labels[@]}"; do
+         menu+=("${i}" "${labels[$i]}")
+      done
+      choice="$(kdialog --title "Choisir une table Visual Pinball" --menu \
+         "Tables (★ = ajoutée via « Autre fichier… ») :" \
+         "${menu[@]}" \
          other "Autre fichier…" \
          quit "Quitter" \
          2>/dev/null || true)"
@@ -169,6 +294,7 @@ pick_from_bundled() {
       fi
    elif command -v yad >/dev/null 2>&1; then
       choice="$(yad --list --title="Choisir une table Visual Pinball" \
+         --text="Choisissez une table — ★ = ajoutée via « Autre fichier… »" \
          --column="Table" --width=560 --height=400 \
          --button=Jouer:0 --button=Quitter:1 \
          "${rows[@]}" 2>/dev/null | cut -f1 || true)"
@@ -185,7 +311,6 @@ pick_from_bundled() {
       return 0
    fi
 
-   local i
    for i in "${!labels[@]}"; do
       if [[ "${labels[$i]}" == "${choice}" ]]; then
          printf '%s\n' "${paths[$i]}"
@@ -198,7 +323,8 @@ pick_from_bundled() {
 # Prints selected file path, or empty string if cancelled.
 pick_file_dialog() {
    local file=""
-   local start_dir="${TABLES_DIR:-${HOME}}"
+   local start_dir
+   start_dir="$(last_table_dir)"
 
    if command -v zenity >/dev/null 2>&1; then
       file="$(zenity --file-selection \
@@ -275,7 +401,7 @@ ensure_writable_table() {
 }
 
 choose_table() {
-   local sel table="" pick_rc=0
+   local sel table="" pick_rc=0 from_dialog=0
 
    sel="$(pick_from_bundled)" && pick_rc=0 || pick_rc=$?
 
@@ -284,16 +410,24 @@ choose_table() {
          table="$(pick_file_dialog)"
          # File dialog cancelled → back to table list (caller loops)
          [[ -n "${table}" ]] || return 1
+         from_dialog=1
       else
          table="${sel}"
       fi
    elif (( pick_rc == 3 )); then
-      # Aucune table fournie : ouvrir le sélecteur de fichier
+      # Aucune table connue : ouvrir le sélecteur de fichier
       table="$(pick_file_dialog)"
       [[ -n "${table}" ]] || return 2
+      from_dialog=1
    else
       # Quitter / Annuler / Échap sur la liste → arrêter
       return 2
+   fi
+
+   # Keep tables opened from elsewhere in the list for next runs.
+   if (( from_dialog )); then
+      remember_table "${table}"
+      remember_table_dir "${table}"
    fi
 
    printf '%s\n' "${table}"

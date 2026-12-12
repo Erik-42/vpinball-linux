@@ -36,6 +36,7 @@ Record &operator<<(Record &record, const ImVec2 &pt) { return record << '(' << p
 LiveUI::LiveUI(RenderDevice *const rd)
    : m_ballControl(*this)
    , m_debuggerUI(*this)
+   , m_iaAssistantUI(*this)
    , m_inGameUI(*this)
    , m_perfUI(g_pplayer)
    , m_editorUI(*this)
@@ -475,6 +476,9 @@ void LiveUI::RenderUI()
 
    // Debugger tool window (may be opened along other UIs)
    m_debuggerUI.Update();
+
+   // AI assistant chat (debugger / Tools menu / tool shelf)
+   m_iaAssistantUI.Update();
 
    if (!m_player->IsPlaying() && !m_player->m_isLoading && !m_editorUI.IsOpened())
    {

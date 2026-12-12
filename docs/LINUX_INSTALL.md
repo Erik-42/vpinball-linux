@@ -102,7 +102,7 @@ sudo apt-get install -f
 ## Lancer
 
 ```bash
-vpinball-play                 # aide + choix parmi les tables fournies
+vpinball-play                 # aide + choix de table (tables fournies + ★ vos tables)
 vpinball -LiveEdit
 vpinball -Play /chemin/vers/table.vpx
 ```
@@ -110,11 +110,19 @@ vpinball -Play /chemin/vers/table.vpx
 Les tables embarquées sont dans `/usr/lib/vpinball/tables/` (`.deb`)
 ou `…/usr/lib/vpinball/tables/` (AppImage).
 
+Le sélecteur de `vpinball-play` mémorise les tables ouvertes via
+« Autre fichier… » : elles réapparaissent en tête de liste, marquées ★.
+La liste est dans `~/.local/share/VPinballX/recent-tables.txt` (supprimer
+une ligne retire la table du sélecteur). Le dialogue de fichiers se rouvre
+dans le dernier dossier utilisé.
+
 ## Chemins utilisateur
 
 | Chemin | Rôle |
 |--------|------|
 | `~/.local/share/VPinballX/` | Préférences |
+| `~/.local/share/VPinballX/recent-tables.txt` | Tables ★ du sélecteur (`vpinball-play`) |
+| `~/.local/share/VPinballX/last-table-dir.txt` | Dernier dossier ouvert par le sélecteur |
 | Dossier Documents | Tables (par défaut) |
 | `/usr/lib/vpinball/` ou `/usr/local/lib/vpinball/` | Installation lecture seule |
 

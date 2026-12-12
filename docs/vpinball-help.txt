@@ -7,6 +7,9 @@ CHOISIR UNE TABLE
 2. Sélectionnez une table puis validez.
 3. Ou choisissez « Autre fichier… » pour ouvrir une table
    .vpx / .vpz depuis votre disque.
+4. Les tables ouvertes ainsi (★) sont mémorisées et réapparaissent
+   en tête de la liste aux lancements suivants.
+5. « Autre fichier… » se rouvre dans le dernier dossier utilisé.
 
 Astuce : placez vos tables dans un dossier dédié, par exemple :
   ~/Documents/VPinball/Tables/

@@ -1,38 +1,24 @@
-# NOTICE — IA Assistant plugin
+# NOTICE — IA Assistant plugin (Linux)
 
-## What this is
+## Status
 
-IA Assistant is an experimental AI helper for Visual Pinball X table work
-(analysis, suggestions, generation helpers). It is shipped as source +
-`plugin.cfg` in this Linux tree.
+- **Linux MsgPlugin**: `plugin-iaassistant.so` + `plugin.cfg` (id `IAAssistant`).
+- Windows Win32 dialogs / `__declspec` entry points were removed; this tree is **Linux-only**.
 
-## Linux status
+## Runtime dependencies
 
-- **Included**: C++ sources, `plugin.cfg`, documentation.
-- **Not guaranteed**: a ready-to-load `plugin-iaassistant.so` for the current
-  Linux MsgPlugin ABI. Parts of the code still target a Windows plugin API
-  (`__declspec(dllexport)`, Win32 HWND). Until a Linux build is produced and
-  placed next to `plugin.cfg`, VPX will **not** load this plugin at runtime.
-- Other Linux plugins in this repo (`pinmame`, `pup`, `flexdmd`, …) already
-  ship as `plugin-*.so` and are the ones used by SS/VPM tables today.
+- System `curl` CLI for HTTP(S) to AI providers
+- Optional: [Ollama](https://ollama.com) for provider `local`
 
-## Third-party / remote services
+## Privacy
 
-When enabled, the plugin may call external AI HTTP APIs (FreeLLM, FCC, OpenAI,
-or a local Ollama endpoint). You are responsible for:
+Prompts may include table part names/positions and script excerpts. Do not send
+tables you are not allowed to share to remote APIs.
 
-- API keys and account terms of those providers;
-- not sending confidential or copyrighted table assets to third parties unless
-  you have the rights to do so;
-- network privacy on your machine.
+## License
 
-No API key is bundled with this repository.
-
-## Attribution
-
-- Visual Pinball X: Visual Pinball development team and contributors —
-  see the root [LICENSE](../../LICENSE).
-- Plugin packaging / docs in this fork: Erik / Basille_Corp (2026).
+- Plugin sources in this folder: GPLv3+ (see `// license:GPLv3+` headers) unless noted.
+- Visual Pinball X: see repository root [LICENSE](../../LICENSE).
 
 ## Contact
 

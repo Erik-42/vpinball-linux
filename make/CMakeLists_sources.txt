@@ -291,8 +291,13 @@ set(VPX_SOURCES
    src/ui/live/BallControl.h
    src/ui/live/DebuggerUI.cpp
    src/ui/live/DebuggerUI.h
+   src/ui/live/IAAssistantUI.cpp
+   src/ui/live/IAAssistantUI.h
    src/ui/live/LiveUI.cpp
    src/ui/live/LiveUI.h
+   plugins/iaassistant/ai_client.cpp
+   plugins/iaassistant/table_analyzer.cpp
+   plugins/iaassistant/common.h
    src/ui/live/EditorUI.cpp
    src/ui/live/EditorUI.h
    src/ui/live/FileDialog.cpp
