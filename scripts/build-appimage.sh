@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORTABLE_DIR="${PORTABLE_DIR:-${ROOT}/dist/vpinball-linux}"
 OUT_DIR="${OUT_DIR:-${ROOT}/dist}"
-VERSION="${VERSION:-10.8.1}"
+VERSION="${VERSION:-10.8.1-2}"
 VARIANT="${VARIANT:-play}"
 ARCH="$(uname -m)"
 case "${ARCH}" in

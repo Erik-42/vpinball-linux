@@ -1,3 +1,16 @@
+vpinball (10.8.1-2) unstable; urgency=medium
+
+  [ Erik ]
+  * vpinball-play : les tables ouvertes via « Autre fichier… » sont
+    mémorisées et listées en tête du sélecteur (★)
+  * vpinball-play : le sélecteur de fichiers se rouvre dans le dernier
+    dossier utilisé
+  * vpinball-play : correction de l'absence de table et des libellés
+    kdialog contenant des espaces
+  * Aide et documentation Linux mises à jour
+
+ -- Erik <erik@users.noreply.github.com>  Sat, 12 Dec 2026 22:01:25 +0100
+
 vpinball (10.8.1-1) unstable; urgency=medium
 
   [ Erik ]
