@@ -5,7 +5,7 @@
 <br />
 <div align="center">
   <h1>VPinball Linux</h1>
-  <h4>Version 10.8.1-12</h4>
+  <h4>Version 10.8.1-13</h4>
   <a href="https://github.com/Erik-42">
     <img src="assets/img/logo/vpinball-linux-logo.png" alt="VPinball Linux" width="280">
   </a>
@@ -81,7 +81,7 @@ sudo dpkg -i dist/vpinball_*_amd64.deb && sudo apt-get install -f
 VARIANT=play ./scripts/build-appimage.sh
 VARIANT=editor ./scripts/build-appimage.sh
 chmod +x dist/VPinballX-*.AppImage
-./dist/VPinballX-10.8.1-12-x86_64.AppImage
+./dist/VPinballX-10.8.1-13-x86_64.AppImage
 ```
 
 ### Run
@@ -133,11 +133,11 @@ help or folder import).
   per set of copies. Importing a folder also says how many tables were already
   listed, and opening an already known table (or a copy of one) through
   **Autres fichiers** raises a warning.
-- **Infos** shows what a table remembers: number of games, last game, total
-  and average play time, the latest sessions (with the exit code when a game
-  ended badly), and the values the table saved through `SaveValue` (credits,
-  high scores, …) from the `user/VPReg.ini` next to it or from the copy kept
-  by the launcher.
+- **Infos** shows what a table remembers: the **five best scores with the name
+  of the player** who made them, number of games, last game, total and average
+  play time, the latest sessions (with the exit code when a game ended badly),
+  and the values the table saved through `SaveValue` (credits, high scores, …)
+  from the `user/VPReg.ini` next to it or from the copy kept by the launcher.
 - Per-table memory lives in `~/.local/share/VPinballX/table-memory/`, one
   folder per table (key = md5 of its real path) holding `table.txt`,
   `games.tsv` (`end<TAB>duration<TAB>exit code`, one line per finished game)
@@ -182,6 +182,26 @@ current selection to the next message, asks for an analysis or for improvement
 suggestions, copies the last reply, runs it as a table script, or clears the
 conversation. The window renders in the editor and in game; replies come from
 the local Ollama (or the provider configured for the IA Assistant plugin).
+
+### Measure a table
+
+The binary measures a session itself, so the table script no longer needs a
+timer that calls `QuitPlayer` (which changed what was measured):
+
+```bash
+vpinball -Play tables/exampleTable.vpz -RunFrames 600 -exit -DumpMetrics metrics.json
+vpinball -AuditJson tables/exampleTable.vpz audit.json   # exit code 1 when errors are found
+```
+
+- **-RunFrames N** ends the session through the normal shutdown path after `N`
+  rendered frames; **-exit** leaves it without the pause menu (frontends).
+- **-DumpMetrics file.json** writes one sample per rendered frame (`frame_us`,
+  `physics_us`, `script_us`, `prepare_us`, `render_us`, `sleep_us`), the
+  averages (`summary`) and the session events (`first_frame`,
+  `game_loop_start`, `run_frames_reached`) as JSON.
+- **-AuditJson** answers the same checks as `-Audit` as JSON: one `issues`
+  entry per finding (`severity`, `part`, `message`) plus the `stats` of the
+  table (sound, image, primitive sizes).
 
 In-game: **F12** = options / menu, **Esc** = leave table.
 

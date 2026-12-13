@@ -5,6 +5,7 @@
 
 #include "extern.h"
 #include "core/TournamentFile.h"
+#include "core/RuntimeMetrics.h"
 #include "core/VPApp.h"
 #include "parts/Material.h"
 #include "parts/pintable.h"
@@ -200,7 +201,23 @@ PlayTableCommand::PlayTableCommand(const std::filesystem::path& tableFilename)
 {
 }
 
-void PlayTableCommand::Execute() { RunPlayerSessions(LoadTable(), Player::PlayMode::Play); }
+void PlayTableCommand::Execute()
+{
+   RuntimeMetrics &metrics = RuntimeMetrics::Instance();
+   if (!m_metricsFileName.empty())
+      metrics.SetOutputPath(m_metricsFileName);
+   const string tablePath = PathToUTF8(m_tableFilename);
+   RunPlayerSessions(LoadTable(), Player::PlayMode::Play,
+      [this, &metrics, &tablePath](Player *const player)
+      {
+         if (m_runFrames > 0)
+            player->SetRunFrames(m_runFrames, m_exitWhenDone);
+         if (m_exitWhenDone)
+            player->m_disablePauseMenu = true;
+         metrics.Start(tablePath);
+      });
+   metrics.Flush();
+}
 
 
 AuditTableCommand::AuditTableCommand(const std::filesystem::path& tableFilename)
@@ -211,8 +228,32 @@ AuditTableCommand::AuditTableCommand(const std::filesystem::path& tableFilename)
 void AuditTableCommand::Execute()
 {
    CComObject<PinTable>* table = LoadTable();
-   table->AuditTable(true);
+   if (!m_json)
+   {
+      table->AuditTable(true);
+      table->Release();
+      return;
+   }
+
+   int errorCount = 0, warningCount = 0;
+   const string audit = table->AuditTableJson(errorCount, warningCount);
    table->Release();
+
+   if (m_jsonFileName.empty())
+      std::cout << audit << std::endl;
+   else if (std::ofstream output(m_jsonFileName, std::ios::binary | std::ios::trunc); output)
+   {
+      output << audit;
+      output.close();
+      std::cout << "Audit written to " << PathToUTF8(m_jsonFileName) << " (" << errorCount << " errors, " << warningCount << " warnings)" << std::endl;
+   }
+   else
+   {
+      PLOGE << "Unable to write the audit file: " << m_jsonFileName.string();
+      m_exitCode = 2;
+   }
+   if (errorCount > 0)
+      m_exitCode = 1;
 }
 
 
@@ -456,6 +497,9 @@ enum option_names
    OPTION_VERSION,
    OPTION_FRONTEND_EXIT,
    OPTION_AUDIT,
+   OPTION_AUDIT_JSON,
+   OPTION_RUN_FRAMES,
+   OPTION_DUMP_METRICS,
    OPTION_CONVERT,
    OPTION_CAPTURE_ATTRACT,
    OPTION_CUSTOM1,
@@ -505,8 +549,14 @@ static const CommandLineOption options[] = {
       "[filename]  Use a custom table settings file. This option is only available in conjunction with a command which specifies a table filename like Play, Edit,..."s },
    { OPTION_TOURNAMENT, "TournamentFile"s, "[table filename] [tournament filename]  Load a table and tournament file and convert to .png"s },
    { OPTION_VERSION, "v"s, "Displays the version"s },
-   { OPTION_FRONTEND_EXIT, "exit"s, ""s }, // (ab)used by frontend, not handled by us
+   { OPTION_FRONTEND_EXIT, "exit"s, "With Play: leave the table without the pause menu once the session ends (used by frontends)"s },
    { OPTION_AUDIT, "Audit"s, "[table filename] Audit the table"s },
+   { OPTION_AUDIT_JSON, "AuditJson"s,
+      "[table filename] [json filename]  Audit the table and write the result as JSON (standard output when the file is omitted). Exit code 1 when errors are found"s },
+   { OPTION_RUN_FRAMES, "RunFrames"s,
+      "[frames]  With Play: end the session after this number of rendered frames instead of adding a timer to the table script that calls QuitPlayer"s },
+   { OPTION_DUMP_METRICS, "DumpMetrics"s,
+      "[json filename]  With Play: write the frame timings and the session events as JSON, once the session ends (combine with RunFrames)"s },
    { OPTION_CONVERT, "Convert"s, "[source path] [target path]  Convert a table between the .vpx and VPZ pack formats (a folder path selects folder pack mode)"s },
    { OPTION_CAPTURE_ATTRACT, "CaptureAttract"s, "Capture an attract mode video"s },
    { OPTION_CUSTOM1, "c1"s, "Custom value 1"s },
@@ -575,6 +625,9 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
    g_app->SetCommandLineCustomSettingsFileName(""s);
 
    std::filesystem::path tableIniFileName;
+   std::filesystem::path metricsFileName;
+   int runFrames = 0;
+   bool exitWhenDone = false;
    bool win32EditorMinimized = false;
    bool win32EditorExtMinimized = false;
    bool defaultToWin32Editor = true;
@@ -633,6 +686,29 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
 
       case OPTION_LESSCPUTHREADS:
          g_app->LimitMultiThreading();
+         break;
+
+      case OPTION_FRONTEND_EXIT:
+         exitWhenDone = true;
+         break;
+
+      case OPTION_RUN_FRAMES:
+         if (i + 1 >= nArgs || !try_parse_int(szArglist[i + 1], runFrames) || runFrames <= 0)
+         {
+            OnCommandLineError("Command Line Error"s, "Option '"s + szArglist[i] + "' must be followed by a positive number of frames");
+            exit(1);
+         }
+         i++;
+         break;
+
+      case OPTION_DUMP_METRICS:
+         if (i + 1 >= nArgs)
+         {
+            OnCommandLineError("Command Line Error"s, "Option '"s + szArglist[i] + "' must be followed by a JSON file path");
+            exit(1);
+         }
+         metricsFileName = GetPathFromArg(szArglist[i + 1]);
+         i++;
          break;
 
 #ifndef ENABLE_BGFX
@@ -763,6 +839,7 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
       case OPTION_POVEDIT:
       case OPTION_PLAY:
       case OPTION_AUDIT:
+      case OPTION_AUDIT_JSON:
       case OPTION_POV:
       case OPTION_EXTRACTVBS:
       #ifdef VPX_ENABLE_WIN32_EDITOR
@@ -794,6 +871,28 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
             case OPTION_POVEDIT: commands.push_back(std::make_unique<PovEditCommand>(tableFileName)); break;
             case OPTION_PLAY: commands.push_back(std::make_unique<PlayTableCommand>(tableFileName)); break;
             case OPTION_AUDIT: commands.push_back(std::make_unique<AuditTableCommand>(tableFileName)); break;
+            case OPTION_AUDIT_JSON:
+            {
+               auto auditCommand = std::make_unique<AuditTableCommand>(tableFileName);
+               // An optional following argument that is not an option is the JSON output file. Test the
+               // known options instead of the leading character so an absolute path stays a path.
+               const auto isOption = [](const char *arg)
+               {
+                  for (const auto &option : options)
+                     if (StrCompareNoCase(arg, '-' + option.arg) || StrCompareNoCase(arg, '/' + option.arg))
+                        return true;
+                  return false;
+               };
+               if (i + 1 < nArgs && !isOption(szArglist[i + 1]))
+               {
+                  auditCommand->SetJsonOutput(GetPathFromArg(szArglist[i + 1]));
+                  i++;
+               }
+               else
+                  auditCommand->SetJsonOutput({});
+               commands.push_back(std::move(auditCommand));
+               break;
+            }
             case OPTION_POV: commands.push_back(std::make_unique<ExportPOVCommand>(tableFileName)); break;
             case OPTION_EXTRACTVBS: commands.push_back(std::make_unique<ExportVBSCommand>(tableFileName)); break;
             #ifdef VPX_ENABLE_WIN32_EDITOR
@@ -943,6 +1042,18 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
    if (commands.empty())
       commands.push_back(std::make_unique<ShowInfoAndExitCommand>("Visual Pinball Usage"s, GetCommandLineHelp(), 0));
    m_command = std::move(commands[0]);
+
+   if (auto playCommand = dynamic_cast<PlayTableCommand*>(m_command.get()); playCommand != nullptr)
+   {
+      playCommand->SetRunFrames(runFrames);
+      playCommand->SetExitWhenDone(exitWhenDone);
+      playCommand->SetMetricsFileName(metricsFileName);
+   }
+   else if (runFrames > 0 || !metricsFileName.empty())
+   {
+      OnCommandLineError("Command Line Error"s, "Options '-RunFrames' and '-DumpMetrics' must be used in conjunction with '-Play'"s);
+      exit(1);
+   }
 
    #ifdef VPX_ENABLE_WIN32_EDITOR
    if (win32EditorMinimized)

@@ -20,11 +20,15 @@ VPX supports the following command line options:
 | -Edit [filename]         | Load file into VP |
 | -LiveEdit [opt filename] | Start in live editor mode. If a filename is provided, loads it as the table to edit |
 | -Play [filename]         | Load and play file |
+| -RunFrames [frames]      | With -Play: end the session after this number of rendered frames, without adding a timer to the table script that calls QuitPlayer (so the table is not modified and the measurement is not polluted) |
+| -DumpMetrics [json file] | With -Play: write the frame timings (one sample per rendered frame: frame, physics, script, prepare, render, sleep) and the session events as JSON, once the session ends. Combine with -RunFrames for a bounded run |
+| -exit                    | With -Play: leave the table without the pause menu once the session ends (used by frontends) |
 | | |
 | -PovEdit [filename]      | Load and run file in live editing mode, then export new pov on exit |
 | -Pov [filename]          | Load, export pov and close |
 | | |
-| -Audit [filename]        | Audit the table |
+| -Audit [filename]        | Audit the table, printing the findings as text |
+| -AuditJson [filename] [json file] | Same audit as JSON, written to the given file (standard output when omitted); exit code 1 when errors are found, 2 when the file cannot be written |
 | | |
 | -ExtractVBS [filename]   | Load, export table script and close |
 | | |

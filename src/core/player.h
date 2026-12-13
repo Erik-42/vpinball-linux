@@ -200,6 +200,14 @@ public:
    void SetVideoSyncMode(VideoSyncMode mode) { m_videoSyncMode = mode; }
    float GetTargetRefreshRate() const { return m_maxFramerate; }
    void SetTargetRefreshRate(float v) { m_maxFramerate = v < 0.f ? m_playfieldWnd->GetRefreshRate() : v == 0.f ? 10000.f : v < 24.f ? 24.f : v; }
+   // Native measurement support ('-Play table.vpx -RunFrames N', optionally with '-exit'):
+   // stop the session after N rendered frames instead of injecting a timer + QuitPlayer in the
+   // table script, and dump the frame timings as JSON (see '-DumpMetrics').
+   void SetRunFrames(const int frames, const bool exitWhenDone) { m_runFrames = frames; m_exitWhenDone = exitWhenDone; }
+   int m_runFrames = 0; // 0: no limit
+   bool m_exitWhenDone = false;
+   bool m_runFramesDone = false;
+
    bool m_curFrameSyncOnFPS = false;
    bool m_curFrameSyncOnVBlank = false;
    bool m_lastFrameSyncOnVBlank = false;
@@ -209,6 +217,11 @@ public:
    FrameProfiler* m_renderProfiler = nullptr; // Frame timing profiler to be used when measuring timings from the render thread (same as game logic profiler for single threaded mode)
 
    void ProcessOSMessages(const bool isInitialized = true);
+
+   // Called once per rendered frame: records the metrics sample and stops the session when the
+   // frame budget given on the command line is reached.
+   void OnFrameRendered();
+   int m_renderedFrames = 0;
 
 private:
    VideoSyncMode m_videoSyncMode = VideoSyncMode::VSM_FRAME_PACING;

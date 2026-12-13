@@ -379,6 +379,9 @@ public:
 
    void ParseScript(const string &script, vector<string> &functions, vector<string> &identifiers, const std::function<void(const string &, int)>& onDuplicate) const;
    string AuditTable(bool log) const;
+   // Same audit as AuditTable(), as a JSON document (one entry per finding, with its severity
+   // and the part it refers to, followed by the size statistics of the table)
+   string AuditTableJson(int &errorCount, int &warningCount) const;
    void SanitizePhysicsData(); // Fix invalid physics values of a loaded table, noted for the audit
    vector<string> m_loadFixes; // Invalid data fixed when the table was loaded (reported by AuditTable)
 

@@ -59,6 +59,17 @@ public:
    explicit PlayTableCommand(const std::filesystem::path& tableFilename);
    ~PlayTableCommand() override = default;
    void Execute() override;
+
+   // Native measurement support: end the session after a number of rendered frames instead of asking
+   // the table script to add a timer that calls QuitPlayer, and dump the frame timings as JSON
+   void SetRunFrames(const int frames) { m_runFrames = frames; }
+   void SetExitWhenDone(const bool exitWhenDone) { m_exitWhenDone = exitWhenDone; }
+   void SetMetricsFileName(const std::filesystem::path& metricsFileName) { m_metricsFileName = metricsFileName; }
+
+private:
+   int m_runFrames = 0; // 0: play until the table (or the user) ends it
+   bool m_exitWhenDone = false; // '-exit': no pause menu, close the application once the session ends
+   std::filesystem::path m_metricsFileName; // '-DumpMetrics': empty disables the JSON dump
 };
 
 class AuditTableCommand : public TableBasedCommand
@@ -67,6 +78,19 @@ public:
    explicit AuditTableCommand(const std::filesystem::path& tableFilename);
    ~AuditTableCommand() override = default;
    void Execute() override;
+   int GetExitCode() const override { return m_exitCode; }
+
+   // '-AuditJson': write the audit as JSON to the given file, or to the standard output when empty
+   void SetJsonOutput(const std::filesystem::path& jsonFileName)
+   {
+      m_json = true;
+      m_jsonFileName = jsonFileName;
+   }
+
+private:
+   bool m_json = false;
+   std::filesystem::path m_jsonFileName; // empty: standard output
+   int m_exitCode = 0; // 1 when the audit reported errors
 };
 
 class PovEditCommand : public TableBasedCommand

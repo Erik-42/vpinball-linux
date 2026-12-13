@@ -55,7 +55,7 @@ private:
    float m_menuBarHeight = 0.0f;
    float m_statusBarHeight = 0.0f;
    bool m_preferencesOpen = false;
-   int m_preferencesPage = 0; // Selected page of the Preferences window's rail
+   int m_preferencesPage = 1; // Selected page of the Preferences window's rail (1: Interface, where the language is)
    bool m_toolShelfDrawn = false; // The shelf was drawn last frame
    float m_toolShelfWidth = 0.f; // Drawn shelf width last frame, used to keep the viewport info text next to it (0 when hidden)
    bool m_showToolShelf = true; // View > Tool Shelf

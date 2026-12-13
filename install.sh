@@ -13,10 +13,10 @@ ICON_BASE="${XDG_DATA_HOME:-${HOME}/.local/share}/icons/hicolor"
 
 find_binary() {
    local candidates=(
-      "${SCRIPT_DIR}/VPinballX_BGFX"
-      "${SCRIPT_DIR}/VPinballX_GL"
       "${SCRIPT_DIR}/build/VPinballX_BGFX"
       "${SCRIPT_DIR}/build/VPinballX_GL"
+      "${SCRIPT_DIR}/VPinballX_BGFX"
+      "${SCRIPT_DIR}/VPinballX_GL"
       "${SCRIPT_DIR}/obj-x86_64-linux-gnu/VPinballX_BGFX"
       "${SCRIPT_DIR}/obj-x86_64-linux-gnu/VPinballX_GL"
    )
@@ -86,16 +86,19 @@ sudo install -Dm755 "${SCRIPT_DIR}/scripts/vpinball-play.sh" "${BIN_DIR}/vpinbal
 sudo install -Dm755 "${SCRIPT_DIR}/scripts/vpinball-picker.py" "${LIB_DIR}/vpinball-picker.py"
 sudo install -Dm755 "${SCRIPT_DIR}/scripts/vpinball-help.py" "${LIB_DIR}/vpinball-help.py"
 
-# Bundled runtime libs (same directory as binary for $ORIGIN)
+# Bundled runtime libs (same directory as binary for $ORIGIN). The vendored runtime libraries keep
+# the versioned sonames the binary is linked against, the build tree only holds flat copies.
 shopt -s nullglob
+LIBS_DIR="${SCRIPT_DIR}/third-party/runtime-libs/linux-x64"
+[[ -d "${LIBS_DIR}" ]] || LIBS_DIR="${BINARY_DIR}"
 RUNTIME_LIBS=(
-   "${BINARY_DIR}"/libSDL3.so*
-   "${BINARY_DIR}"/libSDL3_ttf.so*
-   "${BINARY_DIR}"/libfreeimage.so*
-   "${BINARY_DIR}"/libhidapi-hidraw.so*
-   "${BINARY_DIR}"/libwinevbs.so*
-   "${BINARY_DIR}"/libbgfx.so*
-   "${BINARY_DIR}"/libopenxr_loader.so*
+   "${LIBS_DIR}"/libSDL3.so*
+   "${LIBS_DIR}"/libSDL3_ttf.so*
+   "${LIBS_DIR}"/libfreeimage.so*
+   "${LIBS_DIR}"/libhidapi-hidraw.so*
+   "${LIBS_DIR}"/libwinevbs.so*
+   "${LIBS_DIR}"/libbgfx.so*
+   "${LIBS_DIR}"/libopenxr_loader.so*
 )
 if ((${#RUNTIME_LIBS[@]} == 0)); then
    echo "Attention: aucune lib embarquée trouvée à côté du binaire."

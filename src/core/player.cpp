@@ -1,6 +1,7 @@
 // license:GPLv3+
 
 #include "core/stdafx.h"
+#include "core/RuntimeMetrics.h"
 
 #include <iomanip>
 #ifdef __EMSCRIPTEN__
@@ -2334,6 +2335,8 @@ void Player::UpdateGameLogic()
 
 void Player::GameLoop()
 {
+   RuntimeMetrics &metrics = RuntimeMetrics::Instance();
+   metrics.Event("game_loop_start", m_ptable != nullptr ? PathToUTF8(m_ptable->m_filename) : string());
    // Stereo must be run unthrottled to let VR set the frame pace according to the head set
    assert(!(m_renderer->m_stereo3D == STEREO_VR && (m_videoSyncMode != VideoSyncMode::VSM_NONE || m_maxFramerate < 1000.f)));
 
@@ -2365,6 +2368,27 @@ void Player::GameLoop()
 }
 
 #ifdef ENABLE_BGFX
+void Player::OnFrameRendered()
+{
+   ++m_renderedFrames;
+   RuntimeMetrics &metrics = RuntimeMetrics::Instance();
+   metrics.Sample(m_renderedFrames, m_logicProfiler);
+   if (m_renderedFrames == 1)
+      metrics.Event("first_frame");
+
+   // Frame budget from '-RunFrames': close the table through the normal shutdown path instead of
+   // asking the table script to inject a timer and call QuitPlayer (which changes what is measured)
+   if (m_runFrames > 0 && m_renderedFrames >= m_runFrames && !m_runFramesDone)
+   {
+      m_runFramesDone = true;
+      metrics.Event("run_frames_reached", std::to_string(m_runFrames) + " frames");
+      if (m_exitWhenDone)
+         m_disablePauseMenu = true;
+      PLOGI << "RunFrames: budget of " << m_runFrames << " frames reached after " << metrics.ElapsedMs() << " ms";
+      SetCloseState(CS_STOP_PLAY);
+   }
+}
+
 bool Player::CallbackSteppedGameLoop()
 {
    // Discard step if the player is not in one of the running states
@@ -2384,6 +2408,7 @@ bool Player::CallbackSteppedGameLoop()
       PrepareFrame();
       SubmitFrame();
       m_frameMutexHeld = false;
+      OnFrameRendered();
       return true;
    }
 

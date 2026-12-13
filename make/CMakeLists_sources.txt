@@ -298,7 +298,15 @@ set(VPX_SOURCES
    src/ui/live/LiveUI.cpp
    src/ui/live/LiveUI.h
    plugins/iaassistant/ai_client.cpp
+   plugins/iaassistant/http_util.cpp
+   plugins/iaassistant/http_util.h
+   plugins/iaassistant/local_discovery.cpp
+   plugins/iaassistant/local_discovery.h
+   plugins/iaassistant/report.cpp
+   plugins/iaassistant/report.h
    plugins/iaassistant/table_analyzer.cpp
+   plugins/iaassistant/table_reader.cpp
+   plugins/iaassistant/table_reader.h
    plugins/iaassistant/common.h
    src/ui/live/EditorUI.cpp
    src/ui/live/EditorUI.h

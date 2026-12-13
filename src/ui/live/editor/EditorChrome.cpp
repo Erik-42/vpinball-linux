@@ -571,7 +571,7 @@ void EditorChrome::RenderMenuBar()
             editor.m_inspectionModal.Show();
          ImGui::EndMenu();
       }
-      if (ImGui::BeginMenu(Tr(Tr("View"))))
+      if (ImGui::BeginMenu(Tr("View")))
       {
          // View actions apply to the edit viewport's camera (the bound pane's own camera definition)
          ViewportPane *const vp = editor.GetTargetViewport();

@@ -146,6 +146,48 @@ def saved_score(values):
     return best_score, best_name
 
 
+def top_scores(values, limit=5):
+    """Up to `limit` (score, player) pairs saved by the table, best first.
+
+    Tables usually save a highscore table as HighScore1..5 with Name1..5, but a
+    single HighScore / Player pair is common too: pair a score with the name
+    carrying the same index, otherwise fall back to a plain saved name.
+    """
+    scores = []
+    for key, value in values:
+        if not SCORE_KEY_RE.search(key):
+            continue
+        score = parse_score(value)
+        if score is None or score <= 0 or score > SCORE_MAX:
+            continue
+        match = re.search(r"(\d+)\s*$", key)
+        scores.append((match.group(1) if match is not None else "", score))
+
+    names, plain_names = {}, []
+    for key, value in values:
+        if not NAME_KEY_RE.search(key):
+            continue
+        name = value.strip()
+        if not name or name.isdigit() or len(name) > 24:
+            continue
+        match = re.search(r"(\d+)\s*$", key)
+        if match is not None:
+            names.setdefault(match.group(1), name)
+        else:
+            plain_names.append(name)
+
+    best = []
+    seen = set()
+    for suffix, score in sorted(scores, key=lambda item: item[1], reverse=True):
+        if score in seen:
+            continue
+        seen.add(score)
+        best.append((score, names.get(suffix, "") or (plain_names[0] if plain_names else "")))
+        if len(best) == limit:
+            break
+    return best
+
+
 def format_score(score):
     """Highscore as shown in the list ("1 234 567"), dash when unknown."""
     if score is None:
@@ -407,6 +449,13 @@ def format_memory_report(table_path, sessions, source, values):
         lines.append("Aucune partie enregistrée pour cette table.")
 
     lines.append("")
+    best = top_scores(values) if values else []
+    if best:
+        lines.append("Meilleurs scores :")
+        for rank, (score, name) in enumerate(best, 1):
+            lines.append("  %d. %s — %s" % (rank, format_score(score), name or "—"))
+        lines.append("")
+
     if values:
         lines.append("Valeurs enregistrées par la table (%s) :" % source)
         for key, value in values[:24]:

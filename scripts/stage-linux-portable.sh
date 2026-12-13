@@ -8,10 +8,10 @@ OUT_DIR="${1:-${ROOT}/dist/vpinball-linux}"
 
 find_binary() {
    local candidates=(
-      "${ROOT}/VPinballX_BGFX"
-      "${ROOT}/VPinballX_GL"
       "${ROOT}/build/VPinballX_BGFX"
       "${ROOT}/build/VPinballX_GL"
+      "${ROOT}/VPinballX_BGFX"
+      "${ROOT}/VPinballX_GL"
       "${ROOT}/obj-x86_64-linux-gnu/VPinballX_BGFX"
       "${ROOT}/obj-x86_64-linux-gnu/VPinballX_GL"
    )
@@ -60,17 +60,21 @@ rm -rf "${OUT_DIR}"
 mkdir -p "${OUT_DIR}"
 
 install -Dm755 "${BINARY_SRC}" "${OUT_DIR}/${BINARY_NAME}"
+
+# The vendored runtime libraries keep the versioned sonames the binary is linked against
+LIBS_DIR="${ROOT}/third-party/runtime-libs/linux-x64"
+[[ -d "${LIBS_DIR}" ]] || LIBS_DIR="${BINARY_DIR}"
 ln -sfn "${BINARY_NAME}" "${OUT_DIR}/vpinball"
 
 shopt -s nullglob
 for lib in \
-   "${BINARY_DIR}"/libSDL3.so* \
-   "${BINARY_DIR}"/libSDL3_ttf.so* \
-   "${BINARY_DIR}"/libfreeimage.so* \
-   "${BINARY_DIR}"/libhidapi-hidraw.so* \
-   "${BINARY_DIR}"/libwinevbs.so* \
-   "${BINARY_DIR}"/libbgfx.so* \
-   "${BINARY_DIR}"/libopenxr_loader.so*
+   "${LIBS_DIR}"/libSDL3.so* \
+   "${LIBS_DIR}"/libSDL3_ttf.so* \
+   "${LIBS_DIR}"/libfreeimage.so* \
+   "${LIBS_DIR}"/libhidapi-hidraw.so* \
+   "${LIBS_DIR}"/libwinevbs.so* \
+   "${LIBS_DIR}"/libbgfx.so* \
+   "${LIBS_DIR}"/libopenxr_loader.so*
 do
    cp -a "${lib}" "${OUT_DIR}/"
 done

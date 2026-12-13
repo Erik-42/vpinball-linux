@@ -45,6 +45,7 @@
 #include "utils/BiffReader.h"
 #include "utils/BiffWriter.h"
 #include "utils/hash.h"
+#include "utils/JsonWriter.h"
 #include "utils/JSONSerializer.h"
 #include "utils/objloader.h"
 #include "utils/ushock_output.h"
@@ -5291,6 +5292,96 @@ void PinTable::SanitizePhysicsData()
    }
    for (Material *const material : m_materials)
       fixFriction(material->m_fFriction, "Material '" + material->m_name + '\'');
+}
+
+string PinTable::AuditTableJson(int &errorCount, int &warningCount) const
+{
+   // Reuse the textual audit (single source of truth for the checks) and turn its lines into a
+   // document: '. Error: ...' / '. Warning: ...' findings, the remaining '. ' lines being the table
+   // size statistics. The first quoted name of a finding identifies the part it refers to.
+   errorCount = 0;
+   warningCount = 0;
+   VPX::Json::Writer issues, stats;
+   issues.BeginArray();
+   stats.BeginArray();
+   int infoCount = 0;
+
+   const string audit = AuditTable(false);
+   size_t start = 0;
+   while (start < audit.size())
+   {
+      size_t end = audit.find('\n', start);
+      if (end == string::npos)
+         end = audit.size();
+      string line = audit.substr(start, end - start);
+      start = end + 1;
+      std::erase(line, '\r');
+      if (line.size() < 3 || line[0] != '.' || line[1] != ' ')
+         continue;
+      line = line.substr(2);
+
+      string severity = "info"s;
+      if (line.starts_with("Error: "s))
+      {
+         severity = "error"s;
+         line = line.substr(7);
+         errorCount++;
+      }
+      else if (line.starts_with("Warning: "s))
+      {
+         severity = "warning"s;
+         line = line.substr(9);
+         warningCount++;
+      }
+
+      if (severity == "info"s)
+      {
+         // '. Total sound size: 12.3 MB' -> name/value pair
+         string name = line, value;
+         if (const size_t colon = line.find(": "s); colon != string::npos)
+         {
+            name = line.substr(0, colon);
+            value = line.substr(colon + 2);
+         }
+         stats.BeginObject();
+         stats.Key("name").Value(name);
+         stats.Key("value").Value(value);
+         stats.EndObject();
+         infoCount++;
+         continue;
+      }
+
+      // Part name: first 'quoted' token of the message, if any
+      string part;
+      if (const size_t open = line.find('\''); open != string::npos)
+         if (const size_t close = line.find('\'', open + 1); close != string::npos)
+            part = line.substr(open + 1, close - open - 1);
+
+      issues.BeginObject();
+      issues.Key("severity").Value(severity);
+      if (!part.empty())
+         issues.Key("part").Value(part);
+      issues.Key("message").Value(line);
+      issues.EndObject();
+   }
+
+   issues.EndArray();
+   stats.EndArray();
+
+   VPX::Json::Writer json;
+   json.BeginObject();
+   json.Key("tool").Value("vpinball"s);
+   json.Key("table").Value(PathToUTF8(m_filename));
+   json.Key("name").Value(m_tableName);
+   json.Key("summary").BeginObject();
+   json.Key("errors").Value(errorCount);
+   json.Key("warnings").Value(warningCount);
+   json.Key("stats").Value(infoCount);
+   json.EndObject();
+   json.Key("issues").RawValue(issues.Str());
+   json.Key("stats").RawValue(stats.Str());
+   json.EndObject();
+   return json.Str();
 }
 
 string PinTable::AuditTable(bool log) const
