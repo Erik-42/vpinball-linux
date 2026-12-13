@@ -382,6 +382,9 @@ public:
    // Same audit as AuditTable(), as a JSON document (one entry per finding, with its severity
    // and the part it refers to, followed by the size statistics of the table)
    string AuditTableJson(int &errorCount, int &warningCount) const;
+   // Information shown by the in-game table info page (F12) plus the paths that relate to the
+   // table, as a JSON document (used by the launcher's Infos window)
+   string TableInfoJson() const;
    void SanitizePhysicsData(); // Fix invalid physics values of a loaded table, noted for the audit
    vector<string> m_loadFixes; // Invalid data fixed when the table was loaded (reported by AuditTable)
 

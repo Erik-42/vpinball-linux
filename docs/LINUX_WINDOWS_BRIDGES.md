@@ -84,6 +84,28 @@ Gardez les dossiers Windows **en local uniquement** (ignorés par git). Le scrip
 - un dossier PUP global pointant vers `plugins/PinUPSystem/PUPVideos`
   (ou utilisez un dossier `pupvideos/` à côté de chaque table)
 
+## Tables Future Pinball (.fpt)
+
+Les tables `.fpt` sont un autre moteur : Visual Pinball ne les ouvre pas. Le
+lanceur (`vpinball-play`) les liste avec les autres tables et confie leur
+exécution à **Future Pinball sous Wine** :
+
+```bash
+wine "<dossier>/Future Pinball/Future Pinball.exe" /open "<table>.fpt" /play
+```
+
+- Ajoutez le dossier `Tables Future Pinball` avec **Dossier…** : chaque table
+  garde le nom de son dossier (`Super Spin (1977 Gottlieb) / Super Spin.fpt`).
+- L'exécutable est cherché dans le dossier de la table puis dans les dossiers
+  au-dessus (`<racine>/Future Pinball/Future Pinball.exe`).
+- Surcharges : `VPINBALL_FP_EXE` (chemin de l'exécutable) et
+  `VPINBALL_FP_WINE` (binaire Wine, `wine` par défaut).
+- Wine absent ou exécutable introuvable : le lanceur l'annonce au lieu de
+  démarrer une session vide.
+- Les fichiers ne sont pas copiés dans `~/.local/share/VPinballX/tables` : le
+  jeu attend ses dossiers d'origine. Favoris, tri, doublons et historique des
+  parties fonctionnent comme pour les autres tables.
+
 ## Ce qui n’est pas porté
 
 - `PinUpMenu.exe`, Popper, Capture, Google Home, etc. : UI Windows — non portées

@@ -8,16 +8,20 @@ CHOISIR UNE TABLE
 2. Le champ de recherche, à côté de « Tables », filtre la liste au fil
    de la frappe (accents ignorés).
 3. Sélectionnez une table puis « Jouer » (ou double-clic / Entrée).
-4. « Autres fichiers » ouvre un .vpx / .vpz hors de la liste ; le
-   sélecteur se rouvre dans le dernier dossier utilisé.
+4. « Autres fichiers » ouvre un .vpx / .vpz / .vpt (Visual Pinball) ou un
+   .fpt (Future Pinball) hors de la liste ; le sélecteur se rouvre dans le
+   dernier dossier utilisé.
 5. « Dossier… » ajoute toutes les tables d'un dossier (récursif, cache/
    ignoré) ; les nouvelles tables de ce dossier apparaissent ensuite.
 6. « Favori » (ou un clic sur l'étoile) marque la table sélectionnée ;
    les favorites passent en tête et le filtre « ★ Favoris » ne montre
    qu'elles.
-7. « Retirer » (ou la touche Suppr) enlève la table sélectionnée de la
-   liste pour les prochains lancements ; elle revient si vous la
-   rouvrez par « Autres fichiers ».
+7. « Retirer » (ou la touche Suppr) demande confirmation : « Retirer
+   de la liste » cache la table pour les prochains lancements (elle
+   revient si vous la rouvrez par « Autres fichiers »), « Supprimer
+   du disque » efface le fichier de la table après une seconde
+   confirmation. La backglass, le pack PUP et les valeurs
+   enregistrées restent.
 8. « Quitter » ou Échap ferme la liste sans rien lancer.
 9. « Aide » rouvre cette fenêtre ; Continuer revient à la liste,
    Éditeur ouvre l'éditeur, Quitter ferme tout.
@@ -30,13 +34,14 @@ CHOISIR UNE TABLE
 
 DOUBLONS
 --------
-  Les doublons sont détectés automatiquement, sans bouton : à l'ouverture
-  de la liste et après chaque ajout de dossier, les tables qui ont le
-  même nom et la même taille (copies probables) déclenchent une fenêtre
-  qui liste les groupes avec leurs chemins complets. Le compteur reste
-  visible dans la barre d'état. Ouvrir par « Autres fichiers » une table
-  déjà connue, ou dont une copie figure dans la liste, affiche aussi un
-  avertissement.
+  Les doublons sont détectés automatiquement : à l'ouverture de la liste
+  et après chaque ajout de dossier, les tables qui ont le même nom et la
+  même taille (copies probables) déclenchent une fenêtre qui liste les
+  groupes avec leurs chemins complets. Le compteur reste visible dans la
+  barre d'état. Le bouton « Doublons » relance la recherche quand vous
+  voulez et réaffiche les groupes (ou indique qu'il n'y en a aucun).
+  Ouvrir par « Autres fichiers » une table déjà connue, ou dont une copie
+  figure dans la liste, affiche aussi un avertissement.
 
 HIGHSCORE ET JOUEUR
 -------------------
@@ -49,10 +54,18 @@ HIGHSCORE ET JOUEUR
 
 MÉMOIRE
 -------
-  Le bouton « Infos » affiche ce que la table a retenu : nombre de
-  parties, dernière partie, temps de jeu total et moyen, dernières
-  sessions, et les valeurs enregistrées par la table (crédits, high
-  scores…) via SaveValue.
+  Le bouton « Infos » affiche d'abord la table elle-même : les
+  informations du menu F12 en jeu (nom, auteur, version, date de sortie,
+  email, site, description, règles, date d'enregistrement et révision,
+  capture, nombre d'éléments, lignes de script, informations
+  personnalisées), puis les chemins qui la concernent (table, dossier,
+  réglages .ini, user/VPReg.ini, backglass .directb2s, pack pupvideos,
+  rapport .md), marqués « (absent) » quand ils n'existent pas.
+
+  Il affiche ensuite ce que la table a retenu : nombre de parties,
+  dernière partie, temps de jeu total et moyen, dernières sessions, et
+  les valeurs enregistrées par la table (crédits, high scores…) via
+  SaveValue.
 
   Les parties sont journalisées par vpinball-play dans
   ~/.local/share/VPinballX/table-memory/ (un dossier par table) avec une
@@ -62,6 +75,19 @@ MÉMOIRE
 Astuce : placez vos tables dans un dossier dédié, par exemple :
   ~/Documents/VPinball/Tables/
 puis ajoutez-le avec « Dossier… ».
+
+TABLES FUTURE PINBALL (.fpt)
+----------------------------
+  Les tables .fpt ne sont pas lues par le moteur Visual Pinball : le
+  lanceur démarre Future Pinball à leur place, sous Wine, avec
+  « /open <table> /play ». Ajoutez le dossier « Tables Future Pinball »
+  avec « Dossier… » : chaque table y garde le nom de son dossier
+  (machine + année).
+  Future Pinball est cherché dans le dossier de la table et les dossiers
+  au-dessus (à côté de « Tables Future Pinball »). Sinon :
+    VPINBALL_FP_EXE="/chemin/Future Pinball.exe"
+    VPINBALL_FP_WINE=wine    # autre binaire Wine
+  Ces tables apparaissent aussi dans le tri, les favoris et la mémoire.
 
 TOUCHES PAR DÉFAUT — JEU
 ------------------------

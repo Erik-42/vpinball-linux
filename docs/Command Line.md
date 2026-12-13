@@ -30,6 +30,8 @@ VPX supports the following command line options:
 | -Audit [filename]        | Audit the table, printing the findings as text |
 | -AuditJson [filename] [json file] | Same audit as JSON, written to the given file (standard output when omitted); exit code 1 when errors are found, 2 when the file cannot be written |
 | | |
+| -TableInfo [filename] [json file] | Write the table information (the metadata shown by the in-game F12 dialog, the element counters and the paths related to the table) as JSON, to the given file or to the standard output when omitted; exit code 2 when the file cannot be written |
+| | |
 | -ExtractVBS [filename]   | Load, export table script and close |
 | | |
 | -Convert [source path] [target path] | Convert a table between the .vpx and VPZ pack formats and close (a folder target selects folder pack mode) |

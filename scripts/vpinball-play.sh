@@ -148,7 +148,8 @@ CHOISIR UNE TABLE
 1. Une liste propose les tables fournies avec VPX.
 2. Le champ de recherche, à côté de « Tables », filtre la liste au fil de la frappe.
 3. Sélectionnez une table puis « Jouer » (ou double-clic).
-4. Le bouton « Autres fichiers » ouvre un .vpx / .vpz hors de la liste.
+4. Le bouton « Autres fichiers » ouvre un .vpx / .vpz / .vpt ou un .fpt
+   hors de la liste.
 5. Le bouton « Dossier… » ajoute toutes les tables d'un dossier (récursif),
    et les nouvelles tables de ce dossier apparaîtront ensuite.
 6. « Favori » marque la table sélectionnée (★), le filtre « ★ » n'affiche
@@ -159,12 +160,14 @@ CHOISIR UNE TABLE
    liste ; elle revient si vous la rouvrez par « Autres fichiers ».
 10. Les doublons sont détectés automatiquement (à l'ouverture de la liste
     et après chaque ajout) : une fenêtre signale les tables qui ont le
-    même nom et la même taille, le compteur s'affiche en bas.
+    même nom et la même taille, le compteur s'affiche en bas. Le bouton
+    « Doublons » relance la recherche et réaffiche les groupes.
 11. Ouvrir par « Autres fichiers » une table déjà connue, ou dont une
     copie est dans la liste, affiche un avertissement.
-12. Le bouton « Infos » affiche les parties jouées (nombre, durée,
-    dernières sessions) et les valeurs enregistrées par la table
-    (crédits, high scores…).
+12. Le bouton « Infos » affiche les informations de la table (celles
+    du menu F12 en jeu), les chemins qui la concernent, puis les
+    parties jouées (nombre, durée, dernières sessions) et les valeurs
+    enregistrées par la table (crédits, high scores…).
 13. Le bouton « Aide » de la liste rouvre cette fenêtre ; Continuer
     revient aux tables, Éditeur ouvre l'éditeur, Quitter ferme tout.
 14. Le menu « Tri » classe la liste : Défaut, Nom A→Z / Z→A, date du
@@ -290,13 +293,28 @@ show_help() {
    return 0
 }
 
-# Display name for a table path (nested .vpz packs keep their folder name).
+# Future Pinball tables (.fpt) are played by Future Pinball under Wine: the
+# Visual Pinball engine cannot read them.
+is_future_pinball_table() {
+   local path="${1:-}"
+   [[ -n "${path}" ]] || return 1
+   [[ "${path,,}" == *.fpt ]]
+}
+
+# Display name for a table path (nested .vpz packs and .fpt tables keep their
+# folder name: "Super Spin (1977 Gottlieb) / Super Spin.fpt").
 table_label() {
    local path="$1" parent
    parent="$(basename "$(dirname "${path}")")"
    case "${parent}" in
       *.vpz | *.VPZ) printf '%s / %s\n' "${parent}" "$(basename "${path}")" ;;
-      *) printf '%s\n' "$(basename "${path}")" ;;
+      *)
+         if is_future_pinball_table "${path}"; then
+            printf '%s / %s\n' "${parent}" "$(basename "${path}")"
+         else
+            printf '%s\n' "$(basename "${path}")"
+         fi
+         ;;
    esac
 }
 
@@ -383,13 +401,13 @@ collect_bundled_tables() {
    while IFS= read -r -d '' f; do
       name="$(basename "${f}")"
       printf '%s\t%s\n' "${name}" "${f}"
-   done < <(find "${TABLES_DIR}" -maxdepth 1 -type f \( -iname '*.vpx' -o -iname '*.vpz' \) -print0 2>/dev/null | sort -z)
+   done < <(find "${TABLES_DIR}" -maxdepth 1 -type f \( -iname '*.vpx' -o -iname '*.vpz' -o -iname '*.vpt' \) -print0 2>/dev/null | sort -z)
 
    # Nested .vpz packs (one level of folders), skip cache/
    while IFS= read -r -d '' f; do
       name="$(basename "$(dirname "${f}")") / $(basename "${f}")"
       printf '%s\t%s\n' "${name}" "${f}"
-   done < <(find "${TABLES_DIR}" -mindepth 2 -maxdepth 3 -type f \( -iname '*.vpz' -o -iname '*.vpx' \) \
+   done < <(find "${TABLES_DIR}" -mindepth 2 -maxdepth 3 -type f \( -iname '*.vpz' -o -iname '*.vpx' -o -iname '*.vpt' \) \
       ! -path '*/cache/*' -print0 2>/dev/null | sort -z)
 }
 
@@ -437,6 +455,7 @@ pick_with_dialog() {
          answer="$(python3 "${picker}" --rows "${rows_file}" \
             --favorites "${FAVORITES_FILE}" --folders "${TABLE_FOLDERS_FILE}" \
             --hidden "${HIDDEN_FILE}" --memory "${MEMORY_DIR}" --sort "${SORT_FILE}" \
+            --engine "${VPINBALL_BIN}" \
             --help-dialog "$(help_script || true)" --help-file "${HELP_PATH}" \
             2>/dev/null)" || rc=$?
          case "${rc}" in
@@ -538,12 +557,13 @@ collect_library_tables() {
       [[ -n "${folder}" && -d "${folder}" ]] || continue
       while IFS= read -r -d '' f; do
          name="$(basename "$(dirname "${f}")")"
-         if [[ "${name}" == *.vpz || "${name}" == *.VPZ ]]; then
+         if [[ "${name}" == *.vpz || "${name}" == *.VPZ ]] || is_future_pinball_table "${f}"; then
             printf '%s / %s\t%s\n' "${name}" "$(basename "${f}")" "${f}"
          else
             printf '%s\t%s\n' "$(basename "${f}")" "${f}"
          fi
-      done < <(find "${folder}" -maxdepth 3 -type f \( -iname '*.vpx' -o -iname '*.vpz' \) \
+      done < <(find "${folder}" -maxdepth 3 -type f \
+         \( -iname '*.vpx' -o -iname '*.vpz' -o -iname '*.vpt' -o -iname '*.fpt' \) \
          ! -path '*/cache/*' -print0 2>/dev/null | sort -z)
    done < "${TABLE_FOLDERS_FILE}"
 }
@@ -625,17 +645,17 @@ pick_file_dialog() {
       file="$(zenity --file-selection \
          --title="Choisir une table Visual Pinball" \
          --filename="${start_dir}/" \
-         --file-filter="Tables VPX/VPZ | *.vpx *.vpz *.VPX *.VPZ" \
+         --file-filter="Tables Visual/Future Pinball | *.vpx *.vpz *.vpt *.fpt *.VPX *.VPZ *.VPT *.FPT" \
          --file-filter="Tous les fichiers | *" \
          2>/dev/null || true)"
    elif command -v kdialog >/dev/null 2>&1; then
       file="$(kdialog --getopenfilename "${start_dir}" \
-         "Tables VPX/VPZ (*.vpx *.vpz)|*.vpx *.vpz *.VPX *.VPZ" \
+         "Tables Visual/Future Pinball (*.vpx *.vpz *.vpt *.fpt)|*.vpx *.vpz *.vpt *.fpt *.VPX *.VPZ *.VPT *.FPT" \
          2>/dev/null || true)"
    elif command -v yad >/dev/null 2>&1; then
       file="$(yad --file --filename="${start_dir}/" \
          --title="Choisir une table Visual Pinball" \
-         --file-filter="Tables VPX/VPZ | *.vpx *.vpz" \
+         --file-filter="Tables Visual/Future Pinball | *.vpx *.vpz *.vpt *.fpt" \
          2>/dev/null || true)"
    fi
 
@@ -728,6 +748,67 @@ record_game() {
       cp -f "${user_dir}/VPReg.ini" "${dir}/VPReg.ini" 2>/dev/null || true
    fi
    return 0
+}
+
+# Future Pinball itself, used for .fpt tables. VPINBALL_FP_EXE overrides the
+# search; otherwise the game is looked for in the table folder and in the
+# folders above it, where it usually sits next to "Tables Future Pinball".
+future_pinball_exe() {
+   local table="$1" dir candidate
+   local -a roots=()
+
+   if [[ -n "${VPINBALL_FP_EXE:-}" && -f "${VPINBALL_FP_EXE}" ]]; then
+      printf '%s\n' "${VPINBALL_FP_EXE}"
+      return 0
+   fi
+
+   dir="$(dirname "${table}")"
+   while :; do
+      roots+=("${dir}")
+      [[ "${dir}" != "/" && "${dir}" != "." ]] || break
+      dir="$(dirname "${dir}")"
+      (( ${#roots[@]} < 5 )) || break
+   done
+
+   for dir in "${roots[@]}"; do
+      for candidate in \
+         "${dir}/Future Pinball.exe" \
+         "${dir}/Future Pinball/Future Pinball.exe" \
+         "${dir}/FuturePinball/Future Pinball.exe" \
+         "${dir}/FuturePinball/FuturePinball.exe"
+      do
+         if [[ -f "${candidate}" ]]; then
+            printf '%s\n' "${candidate}"
+            return 0
+         fi
+      done
+   done
+   return 1
+}
+
+# Runs a Future Pinball table through Wine: the Visual Pinball engine cannot
+# read .fpt files. Returns the status of Future Pinball.
+play_future_pinball() {
+   local table="$1" exe wine_bin table_arg exe_dir
+   if ! exe="$(future_pinball_exe "${table}")"; then
+      notify_user "Table Future Pinball" \
+         "Future Pinball n'a pas été trouvé pour cette table :\n\n${table}\n\nInstallez Future Pinball et indiquez son exécutable avec VPINBALL_FP_EXE=/chemin/Future Pinball.exe"
+      return 1
+   fi
+   wine_bin="${VPINBALL_FP_WINE:-wine}"
+   if ! command -v "${wine_bin}" >/dev/null 2>&1; then
+      notify_user "Table Future Pinball" \
+         "Wine est nécessaire pour lancer Future Pinball (« ${wine_bin} » introuvable)."
+      return 1
+   fi
+
+   table_arg="${table}"
+   if command -v winepath >/dev/null 2>&1; then
+      table_arg="$(winepath -w "${table}" 2>/dev/null || printf '%s' "${table}")"
+   fi
+   exe_dir="$(dirname "${exe}")"
+   # Future Pinball keeps its libraries next to its executable: start it from there.
+   ( cd "${exe_dir}" && "${wine_bin}" "${exe}" /open "${table_arg}" /play )
 }
 
 # System tables under /usr are not writable (cache/.info). Copy packs to a
@@ -846,6 +927,11 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
 fi
 
 if [[ $# -ge 1 && -n "${1}" ]]; then
+   if is_future_pinball_table "${1}"; then
+      direct_rc=0
+      play_future_pinball "${1}" || direct_rc=$?
+      exit "${direct_rc}"
+   fi
    exec "${VPINBALL_BIN}" -Play "$@"
 fi
 
@@ -877,6 +963,16 @@ while true; do
    fi
    if (( rc != 0 )) || [[ -z "${TABLE}" ]]; then
       # Annuler « Autres fichiers » → reposer la liste
+      continue
+   fi
+
+   if is_future_pinball_table "${TABLE}"; then
+      # Future Pinball (Wine) : le moteur VPX ne lit pas les .fpt et la copie
+      # dans ~/.local/share casserait les dossiers attendus par le jeu.
+      GAME_START="$(date +%s)"
+      GAME_STATUS=0
+      play_future_pinball "${TABLE}" || GAME_STATUS=$?
+      record_game "${TABLE}" "${GAME_START}" "$(date +%s)" "${GAME_STATUS}"
       continue
    fi
 

@@ -79,6 +79,8 @@ public:
    const vector<PinmameLampState>& GetChangedLamps() const;
    const vector<PinmameGIState>& GetChangedGIStrings() const;
    const vector<PinmameSolenoidState>& GetChangedSolenoids() const;
+   // Pinscape PDLEDs (core.vbs 'UsePdbLeds'): nothing drives them here, so the list is always empty
+   const vector<PinmameLampState>& GetChangedPDLeds() const;
 
    // Segment displays
    const vector<PinmameLEDState>& GetChangedLEDs(int nHigh, int nLow, int nnHigh = 0, int nnLow = 0);

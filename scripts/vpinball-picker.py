@@ -4,7 +4,8 @@
 
 A small GTK3 dialog: a search field next to the "Tables" label, a favorites
 filter, the list of known tables (favorites first, star column to toggle), and
-the buttons Quitter / Dossier… / Favori / Autres fichiers / Jouer.
+the buttons Quitter / Dossier… / Favori / Doublons / Retirer / Autres fichiers
+/ Jouer.
 
 Used by scripts/vpinball-play.sh when PyGObject is available; yad and zenity
 remain as fallbacks (without favorites/folder import).
@@ -16,13 +17,16 @@ Favorites : one absolute path per line (~/.local/share/VPinballX/favorite-tables
 Folders   : one absolute folder per line; every table inside is listed.
 Hidden    : one absolute path per line; those tables are kept out of the list
             (~/.local/share/VPinballX/hidden-tables.txt). The "Retirer" button
-            (or Delete) hides the selected table; opening it again through
-            "Autres fichiers" makes it come back.
+            (or Delete) asks what to do: "Retirer de la liste" hides the table
+            (opening it again through "Autres fichiers" makes it come back),
+            "Supprimer du disque" deletes the file itself, after a second
+            confirmation.
 
 Duplicates: tables sharing a file name and a size under different paths are
             checked automatically — at start-up and after each addition — and
             the status bar counts them. When new ones appear, a warning lists
-            the groups with their full paths.
+            the groups with their full paths; the "Doublons" button shows them
+            again on demand.
 
 Memory    : "$VPINBALL_TABLE_MEMORY"/<md5 of the path> holds games.tsv (one
             line per played game) and a copy of the values the table saved
@@ -45,6 +49,7 @@ Years     : the year of the real machine is read from the parentheses of the
 import argparse
 import datetime
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -56,13 +61,21 @@ STAR_OFF = "☆"
 # Stars are drawn through Pango markup so the column can be larger than the
 # table labels without changing the stored values.
 STAR_MARKUP = '<span size="xx-large">%s</span>'
-TABLE_SUFFIXES = (".vpx", ".vpz")
+TABLE_SUFFIXES = (".vpx", ".vpz", ".vpt", ".fpt")
+# Future Pinball tables are played by Future Pinball itself (under Wine);
+# the Visual Pinball engine cannot read them.
+FUTURE_PINBALL_SUFFIX = ".fpt"
 MAX_SCAN_DEPTH = 3
 
 RESPONSE_FOLDER = 3
 RESPONSE_FAVORITE = 4
 RESPONSE_REMOVE = 5
 RESPONSE_HELP = 6
+# Answers of the "Retirer" question: keep the table out of the list, or delete
+# the file from the disk.
+RESPONSE_HIDE = 7
+RESPONSE_DELETE = 8
+RESPONSE_DUPLICATES = 9
 # Exit code telling vpinball-play.sh to open the editor (vpinball -LiveEdit).
 EXIT_EDITOR = 4
 
@@ -262,6 +275,31 @@ def collect_folder_tables(root, max_depth=MAX_SCAN_DEPTH):
     return found
 
 
+def delete_table_files(table_path):
+    """Delete a table file from the disk.
+
+    Returns (deleted paths, error). Only the table itself is removed: the
+    backglass, the PUP pack and the saved values keep their own files, and the
+    empty folder of a nested .vpz pack is dropped once nothing is left in it.
+    """
+    deleted = []
+    try:
+        os.remove(table_path)
+        deleted.append(table_path)
+    except OSError as exc:
+        return deleted, str(exc)
+
+    parent = os.path.dirname(table_path)
+    if os.path.basename(parent).lower().endswith(".vpz") and os.path.isdir(parent):
+        try:
+            if not os.listdir(parent):
+                os.rmdir(parent)
+                deleted.append(parent)
+        except OSError:
+            pass
+    return deleted, ""
+
+
 def duplicate_groups(rows):
     """Groups of rows sharing a file name and a size under different paths.
 
@@ -430,8 +468,151 @@ def read_memory(memory_dir, table_path):
     return sessions, source, values
 
 
-def format_memory_report(table_path, sessions, source, values):
+def is_future_pinball_table(table_path):
+    return os.path.splitext(table_path)[1].lower() == FUTURE_PINBALL_SUFFIX
+
+
+def read_table_info(engine, table_path):
+    """Information the engine writes for a table with '-TableInfo'.
+
+    Returns (info, error): info is the parsed JSON or None, error says why the
+    information is missing. The engine loads the table without a renderer.
+    """
+    if not engine or not os.path.isfile(engine):
+        return None, "moteur introuvable"
+    try:
+        completed = subprocess.run(
+            [engine, "-TableInfo", table_path],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=180,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return None, "lecture impossible (%s)" % exc
+    output = completed.stdout.decode("utf-8", "replace")
+    if completed.returncode != 0:
+        return None, "le moteur n'a pas pu lire la table (code %d)" % completed.returncode
+    # The engine logs to the standard output too: the JSON starts on the line
+    # holding a lone "{", which no log line produces.
+    lines = output.splitlines()
+    for index, line in enumerate(lines):
+        if line.strip() == "{":
+            try:
+                # The log keeps writing after the JSON: only decode the object.
+                info, _end = json.JSONDecoder().raw_decode("\n".join(lines[index:]))
+                return info, ""
+            except ValueError:
+                return None, "réponse du moteur illisible"
+    return None, "le moteur n'a rien renvoyé pour cette table"
+
+
+# Names of the paths the engine reports, in its own order.
+PATH_LABELS = {
+    "table": "Table",
+    "folder": "Dossier de la table",
+    "tableIni": "Réglages de la table (.ini)",
+    "userIni": "Scores et valeurs (user/VPReg.ini)",
+    "backglass": "Backglass (.directb2s)",
+    "pupvideos": "Pack PinUP (pupvideos)",
+    "report": "Rapport de l'assistant (.md)",
+}
+
+
+def future_pinball_paths(table_path):
+    """Paths related to a Future Pinball table, laid out like the engine ones."""
+    folder = os.path.dirname(table_path)
+    stem = os.path.splitext(os.path.basename(table_path))[0]
+    entries = [{"what": "table", "path": table_path, "exists": True},
+               {"what": "folder", "path": folder, "exists": True}]
+    for name in (stem + ".fpl", "screenshot.jpg", "screenshot.png", "default.cfg"):
+        candidate = os.path.join(folder, name)
+        if os.path.isfile(candidate):
+            entries.append({"what": name, "path": candidate, "exists": True})
+    return entries
+
+
+def format_paths_section(entries):
+    lines = ["Chemins"]
+    for entry in entries or []:
+        path = entry.get("path") or ""
+        if not path:
+            continue
+        label = PATH_LABELS.get(entry.get("what"), entry.get("what") or "")
+        lines.append("  %s : %s%s" % (label, path, "" if entry.get("exists") else "  (absent)"))
+    if len(lines) == 1:
+        lines.append("  Aucun chemin connu pour cette table.")
+    return lines
+
+
+def format_table_info(info, table_path, error=""):
+    """Sections "Table (F12)" and "Chemins" of the Infos window."""
+    lines = ["Table (F12)"]
+    if info is None:
+        lines.append("  Informations indisponibles : %s." % (error or "moteur introuvable"))
+        lines.append("")
+        lines.extend(format_paths_section(None))
+        return lines
+
+    def add(label, value):
+        text = (value or "").strip().replace("\r\n", "\n").replace("\r", "\n")
+        if text:
+            lines.append("  %s : %s" % (label, text.replace("\n", "\n      ")))
+
+    add("Nom", info.get("name"))
+    add("Auteur", info.get("author"))
+    add("Version", info.get("version"))
+    add("Date de sortie", info.get("releaseDate"))
+    add("Email", info.get("email"))
+    add("Site", info.get("website"))
+    add("Blurb", info.get("blurb"))
+    add("Description", info.get("description"))
+    add("Règles", info.get("rules"))
+    saved = (info.get("dateSaved") or "").strip()
+    if saved:
+        lines.append("  Enregistrée : %s (révision %s)" % (saved, info.get("revision", 0)))
+    add("Capture", info.get("screenshot"))
+    counts = info.get("counts") or {}
+    if counts:
+        lines.append(
+            "  Éléments : %d parts, %d images, %d sons, %d polices, %d collections"
+            % (
+                counts.get("parts", 0),
+                counts.get("images", 0),
+                counts.get("sounds", 0),
+                counts.get("fonts", 0),
+                counts.get("collections", 0),
+            )
+        )
+    if info.get("scriptLines"):
+        lines.append("  Script : %d lignes" % info["scriptLines"])
+    custom = info.get("customInfo") or []
+    if custom:
+        lines.append("  Infos personnalisées :")
+        for entry in custom:
+            lines.append("    %s = %s" % (entry.get("tag", ""), entry.get("value", "")))
+    lines.append("")
+    lines.extend(format_paths_section(info.get("paths")))
+    return lines
+
+
+def format_future_pinball_info(table_path):
+    """Future Pinball tables keep their metadata in the .fpt: only list the paths."""
+    lines = [
+        "Table Future Pinball",
+        "  Jouée par Future Pinball sous Wine ; les informations F12 sont celles",
+        "  de Visual Pinball et n'existent pas pour ce format.",
+        "",
+    ]
+    lines.extend(format_paths_section(future_pinball_paths(table_path)))
+    return lines
+
+
+def format_memory_report(table_path, sessions, source, values, extra_lines=None):
     lines = [os.path.basename(table_path), table_path, ""]
+    if extra_lines:
+        lines.extend(extra_lines)
+        lines.append("")
     if sessions:
         total = sum(session[1] for session in sessions)
         lines.append("Parties enregistrées : %d" % len(sessions))
@@ -483,6 +664,7 @@ def run_dialog(
     help_dialog="",
     help_file="",
     sort_path="",
+    engine="",
 ):
     try:
         import gi
@@ -525,6 +707,10 @@ def run_dialog(
     dialog.add_button("Quitter", Gtk.ResponseType.CANCEL)
     dialog.add_button("Dossier…", RESPONSE_FOLDER)
     dialog.add_button("Favori", RESPONSE_FAVORITE)
+    duplicates_button = dialog.add_button("Doublons", RESPONSE_DUPLICATES)
+    duplicates_button.set_tooltip_text(
+        "Rechercher les tables qui ont le même nom et la même taille"
+    )
     dialog.add_button("Retirer", RESPONSE_REMOVE)
     dialog.add_button("Autres fichiers", 2)
     dialog.add_button("Jouer", Gtk.ResponseType.OK)
@@ -556,7 +742,7 @@ def run_dialog(
 
     info_button = Gtk.Button(label="Infos")
     info_button.set_tooltip_text(
-        "Parties jouées, crédits et scores enregistrés par la table sélectionnée"
+        "Informations F12 et chemins de la table, parties jouées, crédits et scores"
     )
     header.pack_start(info_button, False, False, 0)
 
@@ -791,13 +977,20 @@ def run_dialog(
         warn_duplicates(groups)
 
     def show_infos():
-        """Sessions and saved values of the selected table."""
+        """F12 information, paths, sessions and saved values of the selected table."""
         table_path = selected_path()
         if not table_path:
             refresh_status("Sélectionnez une table pour afficher ses infos")
             return
+        refresh_status("Lecture des informations de la table…")
+        if is_future_pinball_table(table_path):
+            details = format_future_pinball_info(table_path)
+        else:
+            info, error = read_table_info(engine, table_path)
+            details = format_table_info(info, table_path, error)
         sessions, source, values = read_memory(memory_dir, table_path)
-        text = format_memory_report(table_path, sessions, source, values)
+        text = format_memory_report(table_path, sessions, source, values, extra_lines=details)
+        refresh_status()
 
         window = Gtk.Dialog(
             title="Infos — %s" % os.path.basename(table_path), transient_for=dialog, modal=True
@@ -913,6 +1106,21 @@ def run_dialog(
         if not select_path(table_path):
             select_first_visible()
 
+    def forget_table(table_path, message):
+        """Drop a table from the list, the favorites and the hidden file."""
+        key = os.path.abspath(table_path)
+        state["rows"] = [row for row in state["rows"] if os.path.abspath(row[1]) != key]
+        known_paths.discard(key)
+        if key in state["favorites"]:
+            state["favorites"].discard(key)
+            save_lines(favorites_path, state["favorites"])
+        if key in state["hidden"]:
+            state["hidden"].discard(key)
+            save_lines(hidden_path, state["hidden"])
+        rebuild()
+        select_first_visible()
+        refresh_status(message)
+
     def hide_table(table_path):
         """Drop a table from the list for good (hidden-tables.txt)."""
         if not table_path:
@@ -928,6 +1136,100 @@ def run_dialog(
             "Retirée de la liste : %s — %d retirée(s)"
             % (os.path.basename(table_path), state["hidden_count"])
         )
+
+    def delete_table(table_path):
+        """Delete the table file from the disk, after a second confirmation."""
+        warning = Gtk.MessageDialog(
+            transient_for=dialog,
+            modal=True,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Supprimer définitivement « %s » ?" % os.path.basename(table_path),
+        )
+        warning.format_secondary_text(
+            "Le fichier sera effacé du disque, sans passer par la corbeille :\n\n"
+            "%s\n\n"
+            "Seule la table est supprimée : la backglass, le pack PUP, les valeurs "
+            "enregistrées (user/VPReg.ini) et l'historique des parties restent.\n\n"
+            "Cette action est irréversible." % table_path
+        )
+        warning.add_button("Annuler", Gtk.ResponseType.CANCEL)
+        warning.add_button("Supprimer définitivement", Gtk.ResponseType.YES)
+        warning.set_default_response(Gtk.ResponseType.CANCEL)
+        answer = warning.run()
+        warning.destroy()
+        if answer != Gtk.ResponseType.YES:
+            refresh_status("Suppression annulée — %s" % os.path.basename(table_path))
+            return
+
+        deleted, error = delete_table_files(table_path)
+        if error:
+            failure = Gtk.MessageDialog(
+                transient_for=dialog,
+                modal=True,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.CLOSE,
+                text="Suppression impossible",
+            )
+            failure.format_secondary_text("%s\n\n%s" % (table_path, error))
+            failure.run()
+            failure.destroy()
+            refresh_status("Suppression impossible : %s" % os.path.basename(table_path))
+            return
+        forget_table(table_path, "Supprimée du disque : %s" % os.path.basename(table_path))
+
+    def remove_table(table_path):
+        """Ask what "Retirer" means for the selected table, then do it."""
+        if not table_path:
+            refresh_status("Sélectionnez une table pour la retirer")
+            return
+        question = Gtk.MessageDialog(
+            transient_for=dialog,
+            modal=True,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Retirer « %s » de la liste ?" % os.path.basename(table_path),
+        )
+        question.format_secondary_text(
+            "%s\n\n"
+            "« Retirer de la liste » cache seulement la table : elle revient si vous "
+            "l'ouvrez par « Autres fichiers ».\n"
+            "« Supprimer du disque » efface le fichier après une seconde confirmation."
+            % table_path
+        )
+        question.add_button("Annuler", Gtk.ResponseType.CANCEL)
+        question.add_button("Retirer de la liste", RESPONSE_HIDE)
+        question.add_button("Supprimer du disque", RESPONSE_DELETE)
+        question.set_default_response(Gtk.ResponseType.CANCEL)
+        answer = question.run()
+        question.destroy()
+        if answer == RESPONSE_HIDE:
+            hide_table(table_path)
+        elif answer == RESPONSE_DELETE:
+            delete_table(table_path)
+
+    def show_duplicates():
+        """List the tables that look like copies of each other, on demand."""
+        groups = duplicate_groups(state["rows"])
+        state["duplicates"] = groups
+        refresh_status()
+        if groups:
+            warn_duplicates(groups)
+            return
+        info = Gtk.MessageDialog(
+            transient_for=dialog,
+            modal=True,
+            message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text="Aucun doublon détecté",
+        )
+        info.format_secondary_text(
+            "Aucune table de la liste ne partage un nom et une taille avec une autre.\n\n"
+            "Les copies sont cherchées à l'ouverture de la liste et après chaque ajout "
+            "de dossier ; ce bouton relance la recherche."
+        )
+        info.run()
+        info.destroy()
 
     def on_search_changed(_entry):
         state["query"] = normalize(search.get_text())
@@ -965,7 +1267,7 @@ def run_dialog(
 
     def on_key_press(_tree, event):
         if event.keyval in (Gdk.KEY_Delete, Gdk.KEY_KP_Delete):
-            hide_table(selected_path())
+            remove_table(selected_path())
             return True
         return False
 
@@ -1024,7 +1326,10 @@ def run_dialog(
             toggle_favorite(selected_path())
         elif response == RESPONSE_REMOVE:
             widget.stop_emission_by_name("response")
-            hide_table(selected_path())
+            remove_table(selected_path())
+        elif response == RESPONSE_DUPLICATES:
+            widget.stop_emission_by_name("response")
+            show_duplicates()
         elif response == RESPONSE_HELP:
             widget.stop_emission_by_name("response")
             action = show_help()
@@ -1088,6 +1393,7 @@ def main(argv):
     parser.add_argument("--help-dialog", help="help window script (vpinball-help.py)")
     parser.add_argument("--help-file", help="help text shown by the Aide button")
     parser.add_argument("--sort", help="remembered list order (one sort id)")
+    parser.add_argument("--engine", help="vpinball binary the Infos button reads tables with")
     parser.add_argument("--title", default="Choisir une table Visual Pinball")
     parser.add_argument("--text", default="Tables")
     parser.add_argument("--self-test", metavar="QUERY", help="print matching rows and exit")
@@ -1115,6 +1421,7 @@ def main(argv):
         args.help_dialog,
         args.help_file,
         args.sort,
+        args.engine,
     )
 
 

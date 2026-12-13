@@ -91,14 +91,14 @@ chmod +x dist/VPinballX-*.AppImage
 ```bash
 vpinball-play              # help + table picker (Esc returns to the list)
 vpinball -LiveEdit
-vpinball -Play /path/to/table.vpx
+vpinball -Play /path/to/table.vpx      # .vpx, .vpz and .vpt tables
 ./scripts/install-pinup-system.sh   # PinUP Player package → pup plugin (once)
 ```
 
 The picker lists known tables next to a search field, with a star column for
 favorites, the **Highscore** and **Joueur** columns, the **★ Favoris** and
 **Infos** buttons and the sort menu **Tri** above the list, and the buttons
-**Aide**, **Quitter**, **Dossier…**, **Favori**, **Retirer**,
+**Aide**, **Quitter**, **Dossier…**, **Favori**, **Doublons**, **Retirer**,
 **Autres fichiers**, **Jouer** below it.
 It uses a GTK3 dialog (`scripts/vpinball-picker.py`, needs `python3-gi`) and
 falls back to `yad` or `zenity` (without favorites, removal, memory, sorting,
@@ -122,21 +122,33 @@ help or folder import).
 - Favorites: click the star, or select a row and press **Favori**. Favorite
   tables come first and are remembered in
   `~/.local/share/VPinballX/favorite-tables.txt`.
-- **Dossier…** adds every `.vpx` / `.vpz` of a folder (recursive, `cache/`
-  skipped) to the list and remembers the folder in
+- **Dossier…** adds every `.vpx` / `.vpz` / `.vpt` / `.fpt` of a folder
+  (recursive, `cache/` skipped) to the list and remembers the folder in
   `~/.local/share/VPinballX/table-folders.txt`, so new tables there show up on
   the next run.
-- **Retirer** (or the Delete key) drops the selected table from the list; it
-  is remembered in `~/.local/share/VPinballX/hidden-tables.txt` and comes
-  back if you open it again through **Autres fichiers**.
-- Duplicates are checked without a button: tables sharing a file name and a
-  size (likely copies) are looked for when the list opens and after each
-  addition (**Dossier…**). The count sits in the status bar and, when new ones
-  show up, a warning lists the groups with their full paths; it appears once
-  per set of copies. Importing a folder also says how many tables were already
-  listed, and opening an already known table (or a copy of one) through
-  **Autres fichiers** raises a warning.
-- **Infos** shows what a table remembers: the **five best scores with the name
+- **Retirer** (or the Delete key) first asks for confirmation, with the table
+  path and two answers: **Retirer de la liste** hides the table (remembered in
+  `~/.local/share/VPinballX/hidden-tables.txt`, it comes back if you open it
+  again through **Autres fichiers**) and **Supprimer du disque** erases the
+  table file. That second choice needs a second confirmation naming the file,
+  and says what is *not* deleted (backglass, PUP pack, `user/VPReg.ini`, play
+  history). A `.vpz` pack folder left empty is removed with it.
+- Duplicates: tables sharing a file name and a size (likely copies) are looked
+  for when the list opens and after each addition (**Dossier…**), without
+  asking. The count sits in the status bar and, when new ones show up, a
+  warning lists the groups with their full paths; it appears once per set of
+  copies. The **Doublons** button reruns the search on demand and lists the
+  groups again, or says there is none. Importing a folder also says how many
+  tables were already listed, and opening an already known table (or a copy of
+  one) through **Autres fichiers** raises a warning.
+- **Infos** starts with the table itself, read by the engine through
+  `vpinball -TableInfo`: the **F12 → Table Info** metadata (name, author,
+  version, release date, email, website, blurb, description, rules, date saved
+  and revision, screenshot, parts / images / sounds / fonts / collections, script
+  lines, custom information), then the **paths** related to the table (table,
+  folder, table `.ini` settings, `user/VPReg.ini`, backglass `.directb2s`,
+  `pupvideos` pack, assistant report `.md`), flagged `(absent)` when missing.
+  It then shows what the table remembers: the **five best scores with the name
   of the player** who made them, number of games, last game, total and average
   play time, the latest sessions (with the exit code when a game ended badly),
   and the values the table saved through `SaveValue` (credits, high scores, …)
@@ -148,6 +160,28 @@ help or folder import).
   `VPINBALL_TABLE_MEMORY`.
 - Override the state files with `VPINBALL_FAVORITES`, `VPINBALL_TABLE_FOLDERS`,
   `VPINBALL_HIDDEN_TABLES` and `VPINBALL_TABLE_SORT`.
+
+### Future Pinball tables
+
+`.fpt` tables are not Visual Pinball tables: the picker lists them like the
+others (`Super Spin (1977 Gottlieb) / Super Spin.fpt`) and the launcher hands
+them to Future Pinball itself, under Wine, with `/open <table> /play`. The
+Visual Pinball engine is never asked to open them, and they are not copied to
+`~/.local/share` so the folders the game expects stay intact. Add the
+`Tables Future Pinball` folder with **Dossier…**.
+
+Future Pinball is searched in the table folder and in the folders above it
+(usually `<root>/Future Pinball/Future Pinball.exe`, next to the tables). Point
+to it explicitly when it lives elsewhere:
+
+```bash
+VPINBALL_FP_EXE="/media/.../Future Pinball/Future Pinball.exe" vpinball-play
+VPINBALL_FP_WINE=wine                                   # another Wine binary
+```
+
+When neither the game nor Wine is found, the launcher says so instead of
+starting an empty session. Everything else still applies to these tables:
+favorites, sorting, duplicates and the play history.
 
 The help window shown at start-up has three buttons at the bottom:
 **Continuer**, **Éditeur** (`vpinball -LiveEdit`), **Quitter**
@@ -194,6 +228,7 @@ timer that calls `QuitPlayer` (which changed what was measured):
 ```bash
 vpinball -Play tables/exampleTable.vpz -RunFrames 600 -exit -DumpMetrics metrics.json
 vpinball -AuditJson tables/exampleTable.vpz audit.json   # exit code 1 when errors are found
+vpinball -TableInfo tables/exampleTable.vpz info.json    # F12 metadata + related paths
 ```
 
 - **-RunFrames N** ends the session through the normal shutdown path after `N`
@@ -205,6 +240,10 @@ vpinball -AuditJson tables/exampleTable.vpz audit.json   # exit code 1 when erro
 - **-AuditJson** answers the same checks as `-Audit` as JSON: one `issues`
   entry per finding (`severity`, `part`, `message`) plus the `stats` of the
   table (sound, image, primitive sizes).
+- **-TableInfo** writes the information the in-game **F12 → Table Info** page
+  shows, plus the paths related to the table: `paths` holds one entry per file
+  or folder (`what`, `path`, `exists`). Standard output when the file is
+  omitted; the picker's **Infos** window uses it.
 
 In-game: **F12** = options / menu, **Esc** = leave table.
 

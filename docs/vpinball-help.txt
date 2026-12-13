@@ -15,9 +15,12 @@ CHOISIR UNE TABLE
 6. « Favori » (ou un clic sur l'étoile) marque la table sélectionnée ;
    les favorites passent en tête et le filtre « ★ Favoris » ne montre
    qu'elles.
-7. « Retirer » (ou la touche Suppr) enlève la table sélectionnée de la
-   liste pour les prochains lancements ; elle revient si vous la
-   rouvrez par « Autres fichiers ».
+7. « Retirer » (ou la touche Suppr) demande confirmation : « Retirer
+   de la liste » cache la table pour les prochains lancements (elle
+   revient si vous la rouvrez par « Autres fichiers »), « Supprimer
+   du disque » efface le fichier de la table après une seconde
+   confirmation. La backglass, le pack PUP et les valeurs
+   enregistrées restent.
 8. « Quitter » ou Échap ferme la liste sans rien lancer.
 9. « Aide » rouvre cette fenêtre ; Continuer revient à la liste,
    Éditeur ouvre l'éditeur, Quitter ferme tout.
@@ -30,13 +33,14 @@ CHOISIR UNE TABLE
 
 DOUBLONS
 --------
-  Les doublons sont détectés automatiquement, sans bouton : à l'ouverture
-  de la liste et après chaque ajout de dossier, les tables qui ont le
-  même nom et la même taille (copies probables) déclenchent une fenêtre
-  qui liste les groupes avec leurs chemins complets. Le compteur reste
-  visible dans la barre d'état. Ouvrir par « Autres fichiers » une table
-  déjà connue, ou dont une copie figure dans la liste, affiche aussi un
-  avertissement.
+  Les doublons sont détectés automatiquement : à l'ouverture de la liste
+  et après chaque ajout de dossier, les tables qui ont le même nom et la
+  même taille (copies probables) déclenchent une fenêtre qui liste les
+  groupes avec leurs chemins complets. Le compteur reste visible dans la
+  barre d'état. Le bouton « Doublons » relance la recherche quand vous
+  voulez et réaffiche les groupes (ou indique qu'il n'y en a aucun).
+  Ouvrir par « Autres fichiers » une table déjà connue, ou dont une copie
+  figure dans la liste, affiche aussi un avertissement.
 
 HIGHSCORE ET JOUEUR
 -------------------

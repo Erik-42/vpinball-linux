@@ -179,6 +179,7 @@ PSC_CLASS_START(PinMAME_Controller, Controller)
    PSC_PROP_R_StructArray2(PinmameLampState, lampNo, state, ChangedLamps);
    PSC_PROP_R_StructArray2(PinmameGIState, giNo, state, ChangedGIStrings);
    PSC_PROP_R_StructArray2(PinmameSolenoidState, solNo, state, ChangedSolenoids);
+   PSC_PROP_R_StructArray2(PinmameLampState, lampNo, state, ChangedPDLeds);
    PSC_PROP_R_StructArray2(PinmameSoundCommand, sndNo, sndNo, NewSoundCommands); // 2nd field is unused
    PSC_PROP_R_StructArray3_2(PinmameLEDState, ledNo, chgSeg, state, ChangedLEDs, int, int);
    PSC_PROP_R_StructArray3_3(PinmameLEDState, ledNo, chgSeg, state, ChangedLEDs, int, int, int);

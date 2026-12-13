@@ -185,6 +185,7 @@ PSC_CLASS_START(B2S_Server, B2SServer)
    PSC_PROXY_PROP_R(me, B2S_StructArray, ChangedLamps);
    PSC_PROXY_PROP_R(me, B2S_StructArray, ChangedGIStrings);
    PSC_PROXY_PROP_R(me, B2S_StructArray, ChangedSolenoids);
+   PSC_PROXY_PROP_R(me, B2S_StructArray, ChangedPDLeds);
    PSC_PROXY_PROP_R(me, B2S_StructArray, NewSoundCommands);
    PSC_PROXY_PROP_R_ARRAY2(me, B2S_StructArray, ChangedLEDs, int, int)
    PSC_PROXY_PROP_R_ARRAY3(me, B2S_StructArray, ChangedLEDs, int, int, int)

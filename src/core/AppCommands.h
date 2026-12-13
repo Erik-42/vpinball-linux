@@ -93,6 +93,23 @@ private:
    int m_exitCode = 0; // 1 when the audit reported errors
 };
 
+class TableInfoCommand : public TableBasedCommand
+{
+public:
+   explicit TableInfoCommand(const std::filesystem::path& tableFilename);
+   ~TableInfoCommand() override = default;
+   void Execute() override;
+   int GetExitCode() const override { return m_exitCode; }
+
+   // '-TableInfo': write the table information (the metadata shown by the in-game F12 dialog and the
+   // paths related to the table) as JSON to the given file, or to the standard output when empty
+   void SetJsonOutput(const std::filesystem::path& jsonFileName) { m_jsonFileName = jsonFileName; }
+
+private:
+   std::filesystem::path m_jsonFileName; // empty: standard output
+   int m_exitCode = 0; // 2 when the JSON file could not be written
+};
+
 class PovEditCommand : public TableBasedCommand
 {
 public:

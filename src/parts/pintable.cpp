@@ -5294,6 +5294,86 @@ void PinTable::SanitizePhysicsData()
       fixFriction(material->m_fFriction, "Material '" + material->m_name + '\'');
 }
 
+string PinTable::TableInfoJson() const
+{
+   // Same fields as the table info dialog (F12 -> Table Info) plus the files the engine looks for
+   // around the table, so the launcher can show them without loading a renderer.
+   const std::filesystem::path file = std::filesystem::path(PathToUTF8(m_filename));
+   const std::filesystem::path folder = file.parent_path();
+   const string stem = PathToUTF8(file.stem());
+
+   VPX::Json::Writer paths;
+   paths.BeginArray();
+   const auto addPath = [&paths](const char *what, const std::filesystem::path &p) {
+      std::error_code ec;
+      const bool exists = !p.empty() && std::filesystem::exists(p, ec);
+      paths.BeginObject();
+      paths.Key("what").Value(what);
+      paths.Key("path").Value(PathToUTF8(p));
+      paths.Key("exists").Value(exists);
+      paths.EndObject();
+   };
+   addPath("table", file);
+   addPath("folder", folder);
+   addPath("tableIni", GetSettingsFileName());
+   addPath("userIni", folder / "user"sv / "VPReg.ini"sv);
+   addPath("backglass", folder / (stem + ".directb2s"s));
+   addPath("pupvideos", folder / "pupvideos"sv);
+   addPath("report", folder / (stem + ".md"s));
+   paths.EndArray();
+
+   int scriptLines = 0;
+   for (const char c : m_script_text)
+      if (c == '\n')
+         scriptLines++;
+   if (!m_script_text.empty() && m_script_text.back() != '\n')
+      scriptLines++;
+
+   VPX::Json::Writer custom;
+   custom.BeginArray();
+   for (const auto &[tag, content] : m_customInfo)
+   {
+      custom.BeginObject();
+      custom.Key("tag").Value(tag);
+      custom.Key("value").Value(content);
+      custom.EndObject();
+   }
+   custom.EndArray();
+
+   VPX::Json::Writer json;
+   json.BeginObject();
+   json.Key("tool").Value("vpinball"s);
+   json.Key("file").Value(PathToUTF8(file));
+   string format = upperCase(PathToUTF8(file.extension()));
+   if (!format.empty() && format.front() == '.')
+      format.erase(0, 1);
+   json.Key("format").Value(format);
+   json.Key("name").Value(m_tableName);
+   json.Key("author").Value(m_author);
+   json.Key("version").Value(m_version);
+   json.Key("releaseDate").Value(m_releaseDate);
+   json.Key("email").Value(m_authorEMail);
+   json.Key("website").Value(m_webSite);
+   json.Key("blurb").Value(m_blurb);
+   json.Key("description").Value(m_description);
+   json.Key("rules").Value(m_rules);
+   json.Key("dateSaved").Value(m_dateSaved);
+   json.Key("revision").Value(static_cast<int>(m_numTimesSaved));
+   json.Key("screenshot").Value(m_screenShot);
+   json.Key("counts").BeginObject();
+   json.Key("parts").Value(static_cast<size_t>(m_vedit.size()));
+   json.Key("images").Value(static_cast<size_t>(m_vimage.size()));
+   json.Key("sounds").Value(static_cast<size_t>(m_vsound.size()));
+   json.Key("fonts").Value(static_cast<size_t>(m_vfont.size()));
+   json.Key("collections").Value(static_cast<size_t>(GetCollections().size()));
+   json.EndObject();
+   json.Key("scriptLines").Value(scriptLines);
+   json.Key("customInfo").RawValue(custom.Str());
+   json.Key("paths").RawValue(paths.Str());
+   json.EndObject();
+   return json.Str();
+}
+
 string PinTable::AuditTableJson(int &errorCount, int &warningCount) const
 {
    // Reuse the textual audit (single source of truth for the checks) and turn its lines into a

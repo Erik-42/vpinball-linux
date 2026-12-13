@@ -754,6 +754,13 @@ const vector<PinmameLampState>& Controller::GetChangedLamps() const
    return m_changedLamps;
 }
 
+const vector<PinmameLampState>& Controller::GetChangedPDLeds() const
+{
+   // No PDLED state source: return an empty array (scripts guard with IsEmpty/UBound)
+   static const vector<PinmameLampState> none;
+   return none;
+}
+
 const vector<PinmameGIState>& Controller::GetChangedGIStrings() const
 {
    m_changedGIs.clear();

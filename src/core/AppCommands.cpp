@@ -257,6 +257,32 @@ void AuditTableCommand::Execute()
 }
 
 
+TableInfoCommand::TableInfoCommand(const std::filesystem::path& tableFilename)
+   : TableBasedCommand(tableFilename)
+{
+}
+
+void TableInfoCommand::Execute()
+{
+   CComObject<PinTable>* table = LoadTable();
+   const string info = table->TableInfoJson();
+   table->Release();
+
+   if (m_jsonFileName.empty())
+      std::cout << info << std::endl;
+   else if (std::ofstream output(m_jsonFileName, std::ios::binary | std::ios::trunc); output)
+   {
+      output << info;
+      output.close();
+      std::cout << "Table information written to " << PathToUTF8(m_jsonFileName) << std::endl;
+   }
+   else
+   {
+      PLOGE << "Unable to write the table information file: " << m_jsonFileName.string();
+      m_exitCode = 2;
+   }
+}
+
 PovEditCommand::PovEditCommand(const std::filesystem::path& tableFilename)
    : TableBasedCommand(tableFilename)
 {
@@ -498,6 +524,7 @@ enum option_names
    OPTION_FRONTEND_EXIT,
    OPTION_AUDIT,
    OPTION_AUDIT_JSON,
+   OPTION_TABLE_INFO,
    OPTION_RUN_FRAMES,
    OPTION_DUMP_METRICS,
    OPTION_CONVERT,
@@ -553,6 +580,8 @@ static const CommandLineOption options[] = {
    { OPTION_AUDIT, "Audit"s, "[table filename] Audit the table"s },
    { OPTION_AUDIT_JSON, "AuditJson"s,
       "[table filename] [json filename]  Audit the table and write the result as JSON (standard output when the file is omitted). Exit code 1 when errors are found"s },
+   { OPTION_TABLE_INFO, "TableInfo"s,
+      "[table filename] [json filename]  Write the information of the table (the metadata shown by the in-game F12 dialog) and the paths related to it as JSON (standard output when the file is omitted)"s },
    { OPTION_RUN_FRAMES, "RunFrames"s,
       "[frames]  With Play: end the session after this number of rendered frames instead of adding a timer to the table script that calls QuitPlayer"s },
    { OPTION_DUMP_METRICS, "DumpMetrics"s,
@@ -840,6 +869,7 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
       case OPTION_PLAY:
       case OPTION_AUDIT:
       case OPTION_AUDIT_JSON:
+      case OPTION_TABLE_INFO:
       case OPTION_POV:
       case OPTION_EXTRACTVBS:
       #ifdef VPX_ENABLE_WIN32_EDITOR
@@ -891,6 +921,27 @@ void CommandLineProcessor::ProcessCommandLine(int nArgs, const char* szArglist[]
                else
                   auditCommand->SetJsonOutput({});
                commands.push_back(std::move(auditCommand));
+               break;
+            }
+            case OPTION_TABLE_INFO:
+            {
+               auto infoCommand = std::make_unique<TableInfoCommand>(tableFileName);
+               // Same optional output file handling as '-AuditJson'
+               const auto isOption = [](const char *arg)
+               {
+                  for (const auto &option : options)
+                     if (StrCompareNoCase(arg, '-' + option.arg) || StrCompareNoCase(arg, '/' + option.arg))
+                        return true;
+                  return false;
+               };
+               if (i + 1 < nArgs && !isOption(szArglist[i + 1]))
+               {
+                  infoCommand->SetJsonOutput(GetPathFromArg(szArglist[i + 1]));
+                  i++;
+               }
+               else
+                  infoCommand->SetJsonOutput({});
+               commands.push_back(std::move(infoCommand));
                break;
             }
             case OPTION_POV: commands.push_back(std::make_unique<ExportPOVCommand>(tableFileName)); break;
