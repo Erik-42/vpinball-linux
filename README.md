@@ -5,7 +5,7 @@
 <br />
 <div align="center">
   <h1>VPinball Linux</h1>
-  <h4>Version 10.8.1-3</h4>
+  <h4>Version 10.8.1-12</h4>
   <a href="https://github.com/Erik-42">
     <img src="assets/img/logo/vpinball-linux-logo.png" alt="VPinball Linux" width="280">
   </a>
@@ -81,7 +81,7 @@ sudo dpkg -i dist/vpinball_*_amd64.deb && sudo apt-get install -f
 VARIANT=play ./scripts/build-appimage.sh
 VARIANT=editor ./scripts/build-appimage.sh
 chmod +x dist/VPinballX-*.AppImage
-./dist/VPinballX-10.8.1-3-x86_64.AppImage
+./dist/VPinballX-10.8.1-12-x86_64.AppImage
 ```
 
 ### Run
@@ -93,11 +93,29 @@ vpinball -Play /path/to/table.vpx
 ```
 
 The picker lists known tables next to a search field, with a star column for
-favorites, a **★ Favoris** filter, and the buttons **Quitter**, **Dossier…**,
-**Favori**, **Retirer**, **Autres fichiers**, **Jouer**. It uses a GTK3 dialog
-(`scripts/vpinball-picker.py`, needs `python3-gi`) and falls back to `yad` or
-`zenity` (without favorites, removal or folder import).
+favorites, the **Highscore** and **Joueur** columns, the **★ Favoris** and
+**Infos** buttons and the sort menu **Tri** above the list, and the buttons
+**Aide**, **Quitter**, **Dossier…**, **Favori**, **Retirer**,
+**Autres fichiers**, **Jouer** below it.
+It uses a GTK3 dialog (`scripts/vpinball-picker.py`, needs `python3-gi`) and
+falls back to `yad` or `zenity` (without favorites, removal, memory, sorting,
+help or folder import).
 
+- **Tri** orders the list: **Défaut** (order handed by the launcher),
+  **Nom A→Z**, **Nom Z→A**, **Fichier récent** / **Fichier ancien** (date of
+  the table file), **Dernière partie** / **Nb parties** (from the play
+  history), **Flipper ancien** / **Flipper récent** (year of the real machine,
+  read between parentheses in the name: `Attack from Mars (Bally 1995).vpx` →
+  1995; tables without a year go last). Favorites always stay on top, and the
+  choice is remembered in `~/.local/share/VPinballX/table-sort.txt`
+  (`VPINBALL_TABLE_SORT`).
+- **Highscore** / **Joueur** show the best score the table saved through
+  `SaveValue` and the name stored with it (its `user/VPReg.ini`, or the copy
+  kept by the launcher). A dash means the table saves nothing or was never
+  played.
+- **Aide** reopens the help window from the list: **Continuer** comes back to
+  the tables, **Éditeur** opens the editor (`vpinball -LiveEdit`), **Quitter**
+  closes everything.
 - Favorites: click the star, or select a row and press **Favori**. Favorite
   tables come first and are remembered in
   `~/.local/share/VPinballX/favorite-tables.txt`.
@@ -108,12 +126,62 @@ favorites, a **★ Favoris** filter, and the buttons **Quitter**, **Dossier…**
 - **Retirer** (or the Delete key) drops the selected table from the list; it
   is remembered in `~/.local/share/VPinballX/hidden-tables.txt` and comes
   back if you open it again through **Autres fichiers**.
-- Override the state files with `VPINBALL_FAVORITES`,
-  `VPINBALL_TABLE_FOLDERS` and `VPINBALL_HIDDEN_TABLES`.
+- Duplicates are checked without a button: tables sharing a file name and a
+  size (likely copies) are looked for when the list opens and after each
+  addition (**Dossier…**). The count sits in the status bar and, when new ones
+  show up, a warning lists the groups with their full paths; it appears once
+  per set of copies. Importing a folder also says how many tables were already
+  listed, and opening an already known table (or a copy of one) through
+  **Autres fichiers** raises a warning.
+- **Infos** shows what a table remembers: number of games, last game, total
+  and average play time, the latest sessions (with the exit code when a game
+  ended badly), and the values the table saved through `SaveValue` (credits,
+  high scores, …) from the `user/VPReg.ini` next to it or from the copy kept
+  by the launcher.
+- Per-table memory lives in `~/.local/share/VPinballX/table-memory/`, one
+  folder per table (key = md5 of its real path) holding `table.txt`,
+  `games.tsv` (`end<TAB>duration<TAB>exit code`, one line per finished game)
+  and a `VPReg.ini` copy refreshed after each game. Override the root with
+  `VPINBALL_TABLE_MEMORY`.
+- Override the state files with `VPINBALL_FAVORITES`, `VPINBALL_TABLE_FOLDERS`,
+  `VPINBALL_HIDDEN_TABLES` and `VPINBALL_TABLE_SORT`.
 
 The help window shown at start-up has three buttons at the bottom:
 **Continuer**, **Éditeur** (`vpinball -LiveEdit`), **Quitter**
 (`scripts/vpinball-help.py`). `vpinball-play --help` still prints the text.
+
+In the editor, **Tools → Manage Plugins…** lists the plugins found at start-up
+(name, id, version, author, library, loaded state). Unchecking one unloads it
+immediately and stores the choice in the table's settings (same
+`Plugin.<id>.Enable` setting as the in-game plugin page), so it also applies
+next time the table is played. Plugin contributed settings stay in the in-game
+UI (**F12**).
+
+**Tools → Table Report…** opens the markdown report the IA Assistant writes
+next to the table (`<table name>.md`), rendered in a window with a **Reload**
+button. The entry is greyed out until a report exists.
+
+**Preferences → Interface → Language** switches the editor between English,
+Français, Español, Русский, 中文 and 日本語. The choice is an application
+setting (`Editor.Language` in the editor settings), so it follows every table
+and is remembered between runs. Translated today: the menu bar titles, the
+whole **Tools** menu, the **Preferences** window and the **Plugins** and
+**Table Report** windows. Untranslated labels stay in English.
+Chinese and Japanese need a system CJK font (Noto CJK, Droid Sans Fallback,
+WenQuanYi…): it is merged into the editor font at start-up, so restart the
+editor after switching to one of them (a notice says so). Other labels use the
+`Tr()` table in `src/core/I18n.cpp`: to translate a new string, wrap it with
+`Tr("English text")` and add its row to the tables (a missing row shows the
+English text).
+
+**Tools → IA Assistant → Open Chat…** opens the assistant as a chat window:
+the messages are bubbles (you on the right, the assistant on the left, with
+the time), the field below takes several lines and **Enter** sends a message
+while **Shift+Enter** starts a new line. The toolbar attaches the table or the
+current selection to the next message, asks for an analysis or for improvement
+suggestions, copies the last reply, runs it as a table script, or clears the
+conversation. The window renders in the editor and in game; replies come from
+the local Ollama (or the provider configured for the IA Assistant plugin).
 
 In-game: **F12** = options / menu, **Esc** = leave table.
 

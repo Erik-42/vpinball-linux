@@ -8,6 +8,7 @@
 #include "core/editablereg.h"
 #include "core/extern.h"
 #include "core/FileLocator.h"
+#include "core/I18n.h"
 #include "core/VPApp.h"
 #include "core/vpversion.h"
 #include "ui/live/FileDialog.h"
@@ -73,12 +74,17 @@ EditorUI::EditorUI(LiveUI &liveUI)
    , m_renderer(m_player->m_renderer)
    , m_chrome(*this)
    , m_inspectionModal(*this)
+   , m_pluginsModal(*this)
+   , m_reportModal(*this)
    , m_partLibrary(*this)
    , m_scriptPanel(*this)
    , m_undo(m_player->m_ptable)
 {
    m_table = m_player->m_ptable;
    m_pininput = &(m_player->m_pininput);
+
+   // The editor language is an application setting, shared by every table
+   I18n::LoadFromSettings();
 
    EditorUIPartRegistry::InitRegistry();
 
@@ -188,6 +194,8 @@ void EditorUI::Close()
    ExitPointEditMode(false);
    RestorePartsVisibility();
    m_inspectionModal.Close();
+   m_pluginsModal.Close();
+   m_reportModal.Close();
    m_partLibrary.Close();
    m_scriptPanel.Close();
    SaveAreaLayoutSettings(); // The layout and the view setups survive the session end
@@ -755,6 +763,8 @@ void EditorUI::RenderUI()
             vp->SetRendering(false);
    }
    m_inspectionModal.Render();
+   m_pluginsModal.Render();
+   m_reportModal.Render();
    m_partLibrary.Update();
    m_scriptPanel.Update();
 

@@ -947,8 +947,6 @@ elseif(PLATFORM STREQUAL "ios" OR PLATFORM STREQUAL "ios-simulator" OR PLATFORM 
       DMDUtilPlugin
       DOFPlugin
       FlexDMDPlugin
-      HelloScriptPlugin
-      HelloWorldPlugin
       InspectorPlugin
       PinMAMEPlugin
       PUPPlugin

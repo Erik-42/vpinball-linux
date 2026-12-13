@@ -49,6 +49,8 @@ public:
    bool IsShowingFPSDetails() const { return m_perfUI.GetPerfMode() != PerfUI::PerfMode::PM_DISABLED; }
    
    void ShowTouchOverlay(bool show) { m_showTouchOverlay = show; }
+   // True when a system CJK font was merged into the UI font (needed by Chinese/Japanese)
+   bool HasCjkFont() const { return m_hasCjkFont; }
 
    unsigned int PushNotification(const string &message, const int lengthMs, const unsigned int reuseId = 0) { return m_notificationOverlay.PushNotification(message, lengthMs, reuseId); }
 
@@ -144,6 +146,7 @@ private:
    float m_uiScale = 0.f;
    ImFont *m_baseFont = nullptr;
    ImFont *m_overlayBoldFont = nullptr;
+   bool m_hasCjkFont = false;
    ImFont *m_overlayFont = nullptr;
 };
 

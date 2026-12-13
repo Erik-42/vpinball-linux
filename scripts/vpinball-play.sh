@@ -80,6 +80,12 @@ TABLE_FOLDERS_FILE="${VPINBALL_TABLE_FOLDERS:-${STATE_DIR}/table-folders.txt}"
 # one absolute path per line. Opening one again through "Autres fichiers"
 # removes it from this list.
 HIDDEN_FILE="${VPINBALL_HIDDEN_TABLES:-${STATE_DIR}/hidden-tables.txt}"
+# Per table memory: one folder per table with the play sessions and a copy of
+# the values the table script persists (credits, high scores, …) through
+# SaveValue, i.e. the VPReg.ini kept in the table's user/ folder.
+MEMORY_DIR="${VPINBALL_TABLE_MEMORY:-${STATE_DIR}/table-memory}"
+# Order of the table list chosen in the picker (one sort id, e.g. "name").
+SORT_FILE="${VPINBALL_TABLE_SORT:-${STATE_DIR}/table-sort.txt}"
 
 HELP_FILE=""
 for candidate in \
@@ -94,6 +100,10 @@ do
       break
    fi
 done
+# Help text handed to the table picker's "Aide" button when no installed file
+# is found: HELP_TEXT is written once to a temporary file, removed on exit.
+HELP_TMP=""
+trap 'if [[ -n "${HELP_TMP}" ]]; then rm -f "${HELP_TMP}"; fi' EXIT
 
 HELP_TEXT="$(cat <<'EOF'
 Visual Pinball X — Aide rapide
@@ -111,6 +121,19 @@ CHOISIR UNE TABLE
 8. Le sélecteur de fichier se rouvre dans le dernier dossier utilisé.
 9. « Retirer » (ou la touche Suppr) enlève la table sélectionnée de la
    liste ; elle revient si vous la rouvrez par « Autres fichiers ».
+10. Les doublons sont détectés automatiquement (à l'ouverture de la liste
+    et après chaque ajout) : une fenêtre signale les tables qui ont le
+    même nom et la même taille, le compteur s'affiche en bas.
+11. Ouvrir par « Autres fichiers » une table déjà connue, ou dont une
+    copie est dans la liste, affiche un avertissement.
+12. Le bouton « Infos » affiche les parties jouées (nombre, durée,
+    dernières sessions) et les valeurs enregistrées par la table
+    (crédits, high scores…).
+13. Le bouton « Aide » de la liste rouvre cette fenêtre ; Continuer
+    revient aux tables, Éditeur ouvre l'éditeur, Quitter ferme tout.
+14. Le menu « Tri » classe la liste : Défaut, Nom A→Z / Z→A, date du
+    fichier, dernière partie ou nombre de parties ; les favorites
+    restent en tête.
 
 ÉDITEUR
 Le bouton « Éditeur » en bas de cette fenêtre ouvre l'éditeur de tables
@@ -149,6 +172,15 @@ help_script() {
    done
    return 1
 }
+
+# Path of the help text: the installed file, or a temporary copy of HELP_TEXT.
+# Created at top level so the EXIT trap can remove it (sub-shells keep a copy).
+HELP_TMP=""
+if [[ -z "${HELP_FILE}" ]]; then
+   HELP_TMP="$(mktemp "${TMPDIR:-/tmp}/vpinball-help.XXXXXX" 2>/dev/null || mktemp)"
+   printf '%s\n' "${HELP_TEXT}" > "${HELP_TMP}"
+fi
+HELP_PATH="${HELP_FILE:-${HELP_TMP}}"
 
 # Bottom button "Éditeur" of the help window: replace the play script.
 launch_editor() {
@@ -368,12 +400,17 @@ pick_with_dialog() {
          rc=0
          answer="$(python3 "${picker}" --rows "${rows_file}" \
             --favorites "${FAVORITES_FILE}" --folders "${TABLE_FOLDERS_FILE}" \
-            --hidden "${HIDDEN_FILE}" \
+            --hidden "${HIDDEN_FILE}" --memory "${MEMORY_DIR}" --sort "${SORT_FILE}" \
+            --help-dialog "$(help_script || true)" --help-file "${HELP_PATH}" \
             2>/dev/null)" || rc=$?
          case "${rc}" in
             0)
                printf '%s\n' "${answer}"
                return 0
+               ;;
+            4)
+               # "Éditeur" from the Aide button: open the editor.
+               return 4
                ;;
             3) ;; # GTK missing at runtime: keep looking for another dialog
             *) return 1 ;;
@@ -537,6 +574,7 @@ pick_from_bundled() {
          return 0
          ;;
       2) return 1 ;; # no dialog backend
+      4) return 4 ;; # "Éditeur" from the help window
       *) return 1 ;;
    esac
 }
@@ -566,6 +604,94 @@ pick_file_dialog() {
    fi
 
    printf '%s\n' "${file}"
+}
+
+# Simple message box, falls back to the terminal when no dialog is available.
+notify_user() {
+   local title="$1" text="$2"
+   if command -v zenity >/dev/null 2>&1; then
+      zenity --warning --title="${title}" --width=560 --text="${text}" 2>/dev/null || true
+   elif command -v kdialog >/dev/null 2>&1; then
+      kdialog --title "${title}" --sorry "${text}" 2>/dev/null || true
+   elif command -v yad >/dev/null 2>&1; then
+      yad --title="${title}" --image=dialog-warning --text="${text}" \
+         --button=OK:0 --width=560 2>/dev/null || true
+   else
+      printf '%s : %s\n' "${title}" "${text}" >&2
+   fi
+}
+
+# Warn when a table picked from the file dialog is already known: same path in
+# the list, or another copy with the same name and size (a likely duplicate).
+warn_if_listed() {
+   local path="$1" name size key p size_other listed=0
+   local -a copies=()
+
+   [[ -n "${path}" && -e "${path}" ]] || return 0
+   size="$(stat -c %s -- "${path}" 2>/dev/null || printf '')"
+   [[ -n "${size}" ]] || return 0
+   name="$(basename "${path}")"
+   key="$(readlink -f -- "${path}" 2>/dev/null || printf '%s' "${path}")"
+
+   while IFS=$'\t' read -r _ p; do
+      [[ -n "${p}" && -e "${p}" ]] || continue
+      if [[ "$(readlink -f -- "${p}" 2>/dev/null || printf '%s' "${p}")" == "${key}" ]]; then
+         listed=1
+         continue
+      fi
+      [[ "$(basename "${p}")" == "${name}" ]] || continue
+      size_other="$(stat -c %s -- "${p}" 2>/dev/null || printf '')"
+      [[ "${size_other}" == "${size}" ]] || continue
+      copies+=("${p}")
+   done < <(list_recent_tables; collect_library_tables; collect_bundled_tables)
+
+   if (( listed )); then
+      notify_user "Visual Pinball X — table déjà dans la liste" \
+         "« ${name} » figure déjà dans la liste des tables."$'\n\n'"${path}"
+      return 0
+   fi
+   if (( ${#copies[@]} )); then
+      local text="Doublon possible : une autre copie de « ${name} » "
+      text+="(même nom, même taille) est déjà dans la liste :"
+      local copy
+      for copy in "${copies[@]:0:4}"; do
+         text+=$'\n\n'"${copy}"
+      done
+      (( ${#copies[@]} > 4 )) && text+=$'\n\n'"… et $(( ${#copies[@]} - 4 )) autre(s)"
+      notify_user "Visual Pinball X — doublon possible" "${text}"
+   fi
+   return 0
+}
+
+# Memory folder name for a table: stable hash of its absolute path.
+memory_key() {
+   printf '%s' "$1" | md5sum | cut -d' ' -f1
+}
+
+# Folder holding the values the table saved (SaveValue → user/VPReg.ini).
+table_user_dir() {
+   local dir
+   dir="$(dirname "$1")"
+   if [[ -f "${dir}/user/VPReg.ini" ]]; then
+      printf '%s\n' "${dir}/user"
+   fi
+}
+
+# Append a play session to the table memory and refresh the values backup.
+record_game() {
+   local table="$1" start="$2" end="$3" status="$4" path key dir user_dir
+   [[ -n "${table}" && -e "${table}" ]] || return 0
+   path="$(readlink -f -- "${table}" 2>/dev/null || printf '%s' "${table}")"
+   key="$(memory_key "${path}")"
+   dir="${MEMORY_DIR}/${key}"
+   mkdir -p "${dir}" 2>/dev/null || return 0
+   printf '%s\n' "${path}" > "${dir}/table.txt"
+   printf '%s\t%s\t%s\n' "${end}" "$(( end - start ))" "${status}" >> "${dir}/games.tsv"
+   user_dir="$(table_user_dir "${table}")"
+   if [[ -n "${user_dir}" ]]; then
+      cp -f "${user_dir}/VPReg.ini" "${dir}/VPReg.ini" 2>/dev/null || true
+   fi
+   return 0
 }
 
 # System tables under /usr are not writable (cache/.info). Copy packs to a
@@ -640,6 +766,9 @@ choose_table() {
       table="$(pick_file_dialog)"
       [[ -n "${table}" ]] || return 2
       from_dialog=1
+   elif (( pick_rc == 4 )); then
+      # « Éditeur » depuis le bouton Aide de la liste
+      return 4
    else
       # Quitter / Annuler / Échap sur la liste → arrêter
       return 2
@@ -647,6 +776,8 @@ choose_table() {
 
    # Keep tables opened from elsewhere in the list for next runs.
    if (( from_dialog )); then
+      # Checked before remembering it, otherwise it would always match itself.
+      warn_if_listed "${table}"
       remember_table "${table}"
       remember_table_dir "${table}"
    fi
@@ -684,6 +815,10 @@ while true; do
       # Quitter depuis la liste
       exit 0
    fi
+   if (( rc == 4 )); then
+      # « Éditeur » depuis le bouton Aide de la liste (remplace ce script)
+      launch_editor
+   fi
    if (( rc != 0 )) || [[ -z "${TABLE}" ]]; then
       # Annuler « Autres fichiers » → reposer la liste
       continue
@@ -691,5 +826,8 @@ while true; do
 
    TABLE="$(ensure_writable_table "${TABLE}")"
    # Ne pas utiliser exec : après la partie on revient ici
-   "${VPINBALL_BIN}" -Play "${TABLE}" || true
+   GAME_START="$(date +%s)"
+   GAME_STATUS=0
+   "${VPINBALL_BIN}" -Play "${TABLE}" || GAME_STATUS=$?
+   record_game "${TABLE}" "${GAME_START}" "$(date +%s)" "${GAME_STATUS}"
 done

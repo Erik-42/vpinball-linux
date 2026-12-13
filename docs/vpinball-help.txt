@@ -19,6 +19,45 @@ CHOISIR UNE TABLE
    liste pour les prochains lancements ; elle revient si vous la
    rouvrez par « Autres fichiers ».
 8. « Quitter » ou Échap ferme la liste sans rien lancer.
+9. « Aide » rouvre cette fenêtre ; Continuer revient à la liste,
+   Éditeur ouvre l'éditeur, Quitter ferme tout.
+10. Le menu « Tri » classe la liste : Défaut, Nom A→Z / Z→A, date du
+    fichier (récent / ancien), dernière partie, nombre de parties, ou
+    année du flipper (ancien / récent). L'année est lue entre
+    parenthèses dans le nom du fichier, par exemple
+    « Attack from Mars (Bally 1995).vpx » → 1995 ; les tables sans année
+    passent à la fin. Les favorites restent toujours en tête.
+
+DOUBLONS
+--------
+  Les doublons sont détectés automatiquement, sans bouton : à l'ouverture
+  de la liste et après chaque ajout de dossier, les tables qui ont le
+  même nom et la même taille (copies probables) déclenchent une fenêtre
+  qui liste les groupes avec leurs chemins complets. Le compteur reste
+  visible dans la barre d'état. Ouvrir par « Autres fichiers » une table
+  déjà connue, ou dont une copie figure dans la liste, affiche aussi un
+  avertissement.
+
+HIGHSCORE ET JOUEUR
+-------------------
+  Les colonnes « Highscore » et « Joueur » de la liste affichent le
+  meilleur score enregistré par la table et le nom enregistré à côté,
+  lus dans les valeurs SaveValue de la table (VPReg.ini, dans le
+  dossier user/ à côté de la table ou la copie gardée par le lanceur).
+  Un tiret signifie que la table n'enregistre rien ou n'a pas encore
+  été jouée.
+
+MÉMOIRE
+-------
+  Le bouton « Infos » affiche ce que la table a retenu : nombre de
+  parties, dernière partie, temps de jeu total et moyen, dernières
+  sessions, et les valeurs enregistrées par la table (crédits, high
+  scores…) via SaveValue.
+
+  Les parties sont journalisées par vpinball-play dans
+  ~/.local/share/VPinballX/table-memory/ (un dossier par table) avec une
+  copie du VPReg.ini du dossier de la table. Une table qui n'appelle pas
+  SaveValue n'a ni crédits ni scores mémorisés.
 
 Astuce : placez vos tables dans un dossier dédié, par exemple :
   ~/Documents/VPinball/Tables/

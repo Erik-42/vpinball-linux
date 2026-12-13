@@ -16,6 +16,11 @@ class LiveUI;
 // In-editor / in-game AI chat panel: sends context (debugger log, table analysis,
 // selection) to the local Ollama (or configured) provider and can run VBScript
 // replies through the table script interpreter.
+//
+// The panel is laid out like the chat of a desktop application: a toolbar with
+// the actions, the messages as bubbles (user on the right, assistant on the
+// left), and a multi-line composer below it (Enter sends, Shift+Enter starts a
+// new line).
 class IAAssistantUI final
 {
 public:
@@ -43,14 +48,19 @@ private:
       enum class Role { System, User, Assistant, Error };
       Role role = Role::User;
       string text;
+      string when; // "HH:MM" shown above the bubble, empty for the welcome line
    };
 
+   void RenderToolbar();
+   void RenderChatLine(const ChatLine &line, int id, float dpi);
+   void RenderComposer(float dpi);
    void SendCurrentPrompt();
    void RunLastReplyAsScript();
    void CopyLastAssistantReply() const;
    string BuildTableContext() const;
    string BuildSelectionContext() const;
    void DrainPendingReplies();
+   bool AtBottom() const;
 
    LiveUI &m_liveUI;
 
@@ -60,6 +70,8 @@ private:
    std::deque<ChatLine> m_chat;
    std::atomic<bool> m_busy { false };
    std::atomic<bool> m_alive { true };
+   bool m_scrollToBottom = true;
+   bool m_focusInput = false;
 
    mutable std::mutex m_pendingMutex;
    std::vector<ChatLine> m_pending; // Filled by worker threads, drained on UI thread

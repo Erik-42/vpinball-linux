@@ -23,12 +23,6 @@
     <ProjectReference Include="plugin-flexdmd.vcxproj">
       <Project>{2bf90d88-9139-4e66-a778-4327311af77B}</Project>
     </ProjectReference>
-    <ProjectReference Include="plugin-helloscript.vcxproj">
-      <Project>{bd05ba74-3676-42d7-ad6a-79c2de31100e}</Project>
-    </ProjectReference>
-    <ProjectReference Include="plugin-helloworld.vcxproj">
-      <Project>{2bf90d88-9139-4e66-a778-4327311af777}</Project>
-    </ProjectReference>
     <ProjectReference Include="plugin-inspector.vcxproj">
       <Project>{82ABAE8C-59FB-4734-BA0B-AD6FB04D7B38}</Project>
     </ProjectReference>

@@ -111,8 +111,24 @@ Les tables embarquées sont dans `/usr/lib/vpinball/tables/` (`.deb`)
 ou `…/usr/lib/vpinball/tables/` (AppImage).
 
 Le sélecteur de `vpinball-play` propose un champ de recherche à côté de
-« Tables », une colonne ★ pour les favorites, le filtre « ★ Favoris » et les
-boutons Quitter / Dossier… / Favori / Retirer / Autres fichiers / Jouer.
+« Tables », une colonne ★ pour les favorites, les colonnes « Highscore » et
+« Joueur », les boutons « ★ Favoris » et « Infos », le menu « Tri » et les
+boutons Aide / Quitter / Dossier… / Favori / Retirer / Autres fichiers /
+Jouer.
+
+- « Aide » rouvre la fenêtre d'aide depuis la liste : Continuer revient aux
+  tables, Éditeur lance `vpinball -LiveEdit`, Quitter ferme tout.
+- « Tri » change l'ordre de la liste : Défaut (ordre du lanceur), Nom A→Z,
+  Nom Z→A, Fichier récent / Fichier ancien (date du fichier de la table),
+  Dernière partie / Nb parties (d'après l'historique des parties), Flipper
+  ancien / Flipper récent (année de la machine réelle, lue entre parenthèses
+  dans le nom : `Attack from Mars (Bally 1995).vpx` donne 1995 ; les tables
+  sans année passent à la fin). Les favorites restent toujours en tête et le
+  choix est retenu dans `table-sort.txt`.
+- « Highscore » et « Joueur » affichent le meilleur score enregistré par la
+  table via `SaveValue` et le nom enregistré à côté, lus dans le
+  `user/VPReg.ini` de la table ou dans la copie gardée par le lanceur. Un
+  tiret signifie que la table n'enregistre rien ou n'a pas encore été jouée.
 
 - Les tables ouvertes via « Autres fichiers » réapparaissent en tête de liste
   (`recent-tables.txt`, supprimer une ligne retire la table).
@@ -124,7 +140,23 @@ boutons Quitter / Dossier… / Favori / Retirer / Autres fichiers / Jouer.
 - « Retirer » (ou la touche Suppr) enlève la table sélectionnée de la liste ;
   son chemin est ajouté à `hidden-tables.txt` et la table revient si vous la
   rouvrez par « Autres fichiers ».
+- Les doublons sont vérifiés automatiquement, sans bouton : à l'ouverture de la
+  liste et après chaque ajout (bouton « Dossier… »), les tables qui ont le même
+  nom et la même taille sont signalées par une fenêtre listant les groupes avec
+  leurs chemins complets (une fois par série de copies). Le nombre reste
+  visible dans la barre d'état. Un dossier ajouté indique aussi combien de
+  tables étaient déjà dans la liste, et ouvrir par « Autres fichiers » une
+  table déjà connue (ou sa copie) affiche une alerte.
 - Le dialogue de fichiers se rouvre dans le dernier dossier utilisé.
+- « Infos » affiche ce que la table a retenu : nombre de parties, dernière
+  partie, temps de jeu total et moyen, dernières sessions (avec le code de
+  sortie si la partie s'est mal terminée) et les valeurs enregistrées par la
+  table via `SaveValue` (crédits, high scores…), lues dans le `user/VPReg.ini`
+  voisin ou dans la copie gardée par le lanceur.
+- Chaque table a son dossier dans `table-memory/` (clé = md5 du chemin réel) :
+  `table.txt` (chemin), `games.tsv` (une ligne `fin<TAB>durée<TAB>code` par
+  partie terminée) et une copie de `VPReg.ini` rafraîchie après chaque partie.
+  La racine se change avec `VPINBALL_TABLE_MEMORY`.
 
 La fenêtre d'aide affichée au lancement a trois boutons en bas : Continuer,
 Éditeur (`vpinball -LiveEdit`) et Quitter (`scripts/vpinball-help.py`, repli
@@ -139,6 +171,8 @@ La fenêtre d'aide affichée au lancement a trois boutons en bas : Continuer,
 | `~/.local/share/VPinballX/favorite-tables.txt` | Tables favorites (★) du sélecteur |
 | `~/.local/share/VPinballX/table-folders.txt` | Dossiers de tables ajoutés via « Dossier… » |
 | `~/.local/share/VPinballX/hidden-tables.txt` | Tables retirées de la liste (« Retirer ») |
+| `~/.local/share/VPinballX/table-sort.txt` | Ordre choisi dans « Tri » |
+| `~/.local/share/VPinballX/table-memory/` | Mémoire par table : parties jouées, durée, copie de `VPReg.ini` |
 | `~/.local/share/VPinballX/last-table-dir.txt` | Dernier dossier ouvert par le sélecteur |
 | Dossier Documents | Tables (par défaut) |
 | `/usr/lib/vpinball/` ou `/usr/local/lib/vpinball/` | Installation lecture seule |
@@ -170,3 +204,34 @@ Pas de port des EXE Windows : utilisez les plugins Linux (`pinmame`, `pup`,
 ```
 
 Détails : [LINUX_WINDOWS_BRIDGES.md](LINUX_WINDOWS_BRIDGES.md).
+
+## Activer / désactiver les plugins depuis l'éditeur
+
+Dans l'éditeur, **Tools → Manage Plugins…** liste les plugins trouvés au
+démarrage (nom, identifiant, version, auteur, bibliothèque, état). Décocher un
+plugin le décharge immédiatement ; le choix est enregistré dans les réglages de
+la table (clé `Plugin.<id>.Enable`, la même que la page plugins du menu en jeu
+F12) et s'applique donc aussi à la prochaine partie. Les réglages apportés par
+un plugin restent dans le menu en jeu (F12).
+
+Le rapport Markdown écrit par le plugin IA à côté de la table (`<nom>.md`) se
+relit dans l'éditeur par **Tools → Table Report…** ; l'entrée est grisée tant
+qu'aucun rapport n'existe. Détails : [IA_ASSISTANT_PLUGIN.md](IA_ASSISTANT_PLUGIN.md).
+
+## Langue de l'éditeur
+
+**Préférences → Interface → Langue** (menu **Éditeur → Préférences**) propose
+English, Français, Español, Русский, 中文 et 日本語. Le choix est un réglage
+applicatif (`Editor.Language` dans les réglages de l'éditeur) : il vaut pour
+toutes les tables et est relu au démarrage.
+
+Sont traduits aujourd'hui les titres de la barre de menus, tout le menu
+**Outils**, la fenêtre **Préférences** et les fenêtres **Plugins** et
+**Rapport de table** ; les autres libellés restent en anglais. Les chaînes
+passent par la table de `src/core/I18n.cpp` : pour traduire un nouveau texte,
+l'envelopper avec `Tr("texte anglais")` puis ajouter sa ligne dans la table
+(sans ligne, le texte anglais s'affiche).
+
+Le chinois et le japonais demandent une police CJK système (Noto CJK, Droid
+Sans Fallback, WenQuanYi…) : elle est fusionnée dans la police de l'éditeur au
+démarrage, d'où la demande de redémarrer l'éditeur après le changement.

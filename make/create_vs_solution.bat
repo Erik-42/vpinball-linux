@@ -140,32 +140,6 @@ if "%vsv%" == "2026" (
 
 
 REM ***************************************************************************************************
-copy /V /Y "plugin-helloworld.vcxproj" "../.build/vsproject/plugin-helloworld.vcxproj"
-copy /V /Y "plugin-helloworld.vcxproj.filters" "../.build/vsproject/plugin-helloworld.vcxproj.filters"
-
-if "%vsv%" == "2019" (
-	cscript "simplereplace.wsf" //nologo /search:"v143" /replace:"v142" /in:"../.build/vsproject/plugin-helloworld.vcxproj" /out:"../.build/vsproject/plugin-helloworld.vcxproj"
-)
-
-if "%vsv%" == "2026" (
-	cscript "simplereplace.wsf" //nologo /search:"v143" /replace:"v145" /in:"../.build/vsproject/plugin-helloworld.vcxproj" /out:"../.build/vsproject/plugin-helloworld.vcxproj"
-)
-
-
-REM ***************************************************************************************************
-copy /V /Y "plugin-helloscript.vcxproj" "../.build/vsproject/plugin-helloscript.vcxproj"
-copy /V /Y "plugin-helloscript.vcxproj.filters" "../.build/vsproject/plugin-helloscript.vcxproj.filters"
-
-if "%vsv%" == "2019" (
-	cscript "simplereplace.wsf" //nologo /search:"v143" /replace:"v142" /in:"../.build/vsproject/plugin-helloscript.vcxproj" /out:"../.build/vsproject/plugin-helloscript.vcxproj"
-)
-
-if "%vsv%" == "2026" (
-	cscript "simplereplace.wsf" //nologo /search:"v143" /replace:"v145" /in:"../.build/vsproject/plugin-helloscript.vcxproj" /out:"../.build/vsproject/plugin-helloscript.vcxproj"
-)
-
-
-REM ***************************************************************************************************
 copy /V /Y "plugin-inspector.vcxproj" "../.build/vsproject/plugin-inspector.vcxproj"
 copy /V /Y "plugin-inspector.vcxproj.filters" "../.build/vsproject/plugin-inspector.vcxproj.filters"
 

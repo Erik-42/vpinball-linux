@@ -123,7 +123,7 @@ gtk-update-icon-cache
 
 Debian package version format: `<upstream_version>-<debian_revision>`
 
-Example: `10.8.1-3`
+Example: `10.8.1-12`
 
 ## Changelog
 

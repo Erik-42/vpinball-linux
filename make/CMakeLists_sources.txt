@@ -39,6 +39,8 @@ set(VPX_SOURCES
    src/core/FileLocator.h
    src/core/ieditable.cpp
    src/core/ieditable.h
+   src/core/I18n.h
+   src/core/I18n.cpp
    src/core/pinundo.cpp
    src/core/pinundo.h
    src/core/main.cpp
@@ -361,6 +363,8 @@ set(VPX_SOURCES
    src/ui/live/editor/PartLibraryPanel.cpp
    src/ui/live/editor/parts/PartGroupUIPart.h
    src/ui/live/editor/parts/PartGroupUIPart.cpp
+   src/ui/live/editor/PluginsModal.h
+   src/ui/live/editor/PluginsModal.cpp
    src/ui/live/editor/parts/PlungerUIPart.h
    src/ui/live/editor/parts/PlungerUIPart.cpp
    src/ui/live/editor/parts/PrimitiveUIPart.h
@@ -392,6 +396,8 @@ set(VPX_SOURCES
    src/ui/live/editor/parts/TimerUIPart.cpp
    src/ui/live/editor/parts/TriggerUIPart.h
    src/ui/live/editor/parts/TriggerUIPart.cpp
+   src/ui/live/editor/TableReportModal.h
+   src/ui/live/editor/TableReportModal.cpp
    src/ui/live/editor/ViewportPane.h
    src/ui/live/editor/ViewportPane.cpp
    

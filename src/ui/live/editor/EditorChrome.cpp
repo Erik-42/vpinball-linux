@@ -2,6 +2,8 @@
 
 #include "core/stdafx.h"
 #include "EditorChrome.h"
+
+#include "core/I18n.h"
 #include "BlueprintPane.h"
 #include "EditorTheme.h"
 #include "ops/SetOriginOp.h"
@@ -17,6 +19,9 @@
 
 #include "imgui/imgui_internal.h" // ImGui::FindWindowByName (tool shelf / adjust panel overlap checks)
 #include "parts/light.h" // Light States submenu (light state update)
+
+// Editor labels go through the localization table (see core/I18n.cpp)
+using namespace VPX::I18n;
 
 namespace
 {
@@ -278,7 +283,7 @@ void EditorChrome::RenderMenuBar()
       // rows the extra room the icon ink needs (the pushed spacing applies to the spawned popup windows too)
       const ImVec4 iconInk = TextInkBounds(ICON_LC_SAVE);
       ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, ImGui::GetStyle().ItemSpacing.y + ImMax(0.f, iconInk.w - iconInk.y - ImGui::GetFontSize()) + 2.f * editor.m_liveUI.GetDPI());
-      if (!editor.IsInspectMode() && ImGui::BeginMenu("File"))
+      if (!editor.IsInspectMode() && ImGui::BeginMenu(Tr("File")))
       {
          if (ImGui::BeginMenu(ICON_LC_FILE_PLUS " New"))
          {
@@ -313,7 +318,7 @@ void EditorChrome::RenderMenuBar()
             editor.RequestClose(Player::CS_CLOSE_APP);
          ImGui::EndMenu();
       }
-      if (!editor.IsInspectMode() && ImGui::BeginMenu("Edit"))
+      if (!editor.IsInspectMode() && ImGui::BeginMenu(Tr("Edit")))
       {
          // Blender style: the menu names the step ("Undo Move: Part1"), cut at 40 characters
          const auto stepTitle = [](const char *verb, const string &step)
@@ -447,11 +452,11 @@ void EditorChrome::RenderMenuBar()
             ImGui::EndMenu();
          }
          ImGui::Separator();
-         if (ImGui::MenuItem(ICON_LC_SLIDERS_HORIZONTAL " Preferences..."))
+         if (ImGui::MenuItem(TrIcon(ICON_LC_SLIDERS_HORIZONTAL, "Preferences...").c_str()))
             OpenPreferences();
          ImGui::EndMenu();
       }
-      if (!editor.IsInspectMode() && ImGui::BeginMenu("Object"))
+      if (!editor.IsInspectMode() && ImGui::BeginMenu(Tr("Object")))
       {
          // Object menu: actions on the selection (the G/R/S items arm the transform op of the pane under the mouse, like their keys)
          ViewportPane *const vp = editor.GetTargetViewport();
@@ -486,9 +491,9 @@ void EditorChrome::RenderMenuBar()
          }
          ImGui::EndMenu();
       }
-      if (!editor.IsInspectMode() && ImGui::BeginMenu("Tools"))
+      if (!editor.IsInspectMode() && ImGui::BeginMenu(Tr("Tools")))
       {
-         if (ImGui::BeginMenu(ICON_LC_LIGHTBULB " Light States"))
+         if (ImGui::BeginMenu(TrIcon(ICON_LC_LIGHTBULB, "Light States").c_str()))
          {
             // The editor does not run the table script (which usually sets the lamp states): set the light state of the table or of a collection here
             // (same update as the State property: persisted value + emitted intensity + live play state)
@@ -506,7 +511,7 @@ void EditorChrome::RenderMenuBar()
             };
             const float states[] = { 0.f, 0.706f, 1.f };
             const char *stateNames[] = { "Off", "0.706 (lamp top)", "On" };
-            if (ImGui::BeginMenu("All Lights"))
+            if (ImGui::BeginMenu(Tr("All Lights")))
             {
                for (int i = 0; i < 3; i++)
                   if (ImGui::MenuItem(stateNames[i]))
@@ -529,21 +534,21 @@ void EditorChrome::RenderMenuBar()
             ImGui::EndMenu();
          }
          ImGui::Separator();
-         if (ImGui::BeginMenu(ICON_LC_ATOM " IA Assistant"))
+         if (ImGui::BeginMenu(TrIcon(ICON_LC_ATOM, "IA Assistant").c_str()))
          {
-            if (ImGui::MenuItem(ICON_LC_ATOM " Ouvrir le chat…", "Ctrl+Shift+A"))
+            if (ImGui::MenuItem(TrIcon(ICON_LC_ATOM, "Open Chat...").c_str(), "Ctrl+Shift+A"))
                editor.m_liveUI.m_iaAssistantUI.Open();
-            if (ImGui::MenuItem(ICON_LC_SEARCH " Analyser la table"))
+            if (ImGui::MenuItem(TrIcon(ICON_LC_SEARCH, "Analyse Table").c_str()))
                editor.m_liveUI.m_iaAssistantUI.RequestAnalyzeTable();
-            if (ImGui::MenuItem(ICON_LC_LIGHTBULB " Suggestions d'amélioration"))
+            if (ImGui::MenuItem(TrIcon(ICON_LC_LIGHTBULB, "Improvement Suggestions").c_str()))
                editor.m_liveUI.m_iaAssistantUI.RequestSuggestTable();
             ImGui::Separator();
-            if (ImGui::MenuItem(ICON_LC_LAYERS " Attacher contexte table"))
+            if (ImGui::MenuItem(TrIcon(ICON_LC_LAYERS, "Attach Table Context").c_str()))
             {
                editor.m_liveUI.m_iaAssistantUI.Open();
                editor.m_liveUI.m_iaAssistantUI.InjectTableContext();
             }
-            if (ImGui::MenuItem(ICON_LC_MOUSE_POINTER_2 " Attacher sélection", nullptr, false,
+            if (ImGui::MenuItem(TrIcon(ICON_LC_MOUSE_POINTER_2, "Attach Selection").c_str(), nullptr, false,
                    editor.m_selection.GetType() == Selection::S_EDITABLE))
             {
                editor.m_liveUI.m_iaAssistantUI.Open();
@@ -551,12 +556,22 @@ void EditorChrome::RenderMenuBar()
             }
             ImGui::EndMenu();
          }
+         // Markdown report written next to the table by the IA Assistant (only when it exists)
+         const bool hasReport = editor.m_reportModal.HasReport();
+         if (ImGui::MenuItem(TrIcon(ICON_LC_STICKY_NOTE, "Table Report...").c_str(), nullptr, false, hasReport))
+            editor.m_reportModal.Show();
+         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", hasReport ? Tr("Open the report written next to the table")
+                                              : Tr("No report yet: Tools > IA Assistant > Analyse Table"));
          ImGui::Separator();
-         if (ImGui::MenuItem(ICON_LC_EYE " Inspect Renderer..."))
+         if (ImGui::MenuItem(TrIcon(ICON_LC_BOX, "Manage Plugins...").c_str()))
+            editor.m_pluginsModal.Show();
+         ImGui::Separator();
+         if (ImGui::MenuItem(TrIcon(ICON_LC_EYE, "Inspect Renderer...").c_str()))
             editor.m_inspectionModal.Show();
          ImGui::EndMenu();
       }
-      if (ImGui::BeginMenu("View"))
+      if (ImGui::BeginMenu(Tr(Tr("View"))))
       {
          // View actions apply to the edit viewport's camera (the bound pane's own camera definition)
          ViewportPane *const vp = editor.GetTargetViewport();
@@ -603,7 +618,7 @@ void EditorChrome::RenderMenuBar()
          ImGui::Separator();
          ImGui::EndMenu();
       }
-      if (editor.IsInspectMode() && !editor.m_table->IsLocked() && ImGui::BeginMenu("Debug"))
+      if (editor.IsInspectMode() && !editor.m_table->IsLocked() && ImGui::BeginMenu(Tr("Debug")))
       {
          if (ImGui::MenuItem(ICON_LC_CODE_XML " Open debugger"))
             editor.m_player->m_showDebugger = true;
@@ -679,9 +694,9 @@ void EditorChrome::RenderPreferences()
    EditorUI &editor = m_editor;
    const float dpi = editor.m_liveUI.GetDPI();
    ImGui::SetNextWindowSize(ImVec2(560.f * dpi, 420.f * dpi), ImGuiCond_Appearing);
-   if (ImGui::Begin("Preferences", &m_preferencesOpen, ImGuiWindowFlags_NoSavedSettings))
+   if (ImGui::Begin(TrId("Preferences", "preferences").c_str(), &m_preferencesOpen, ImGuiWindowFlags_NoSavedSettings))
    {
-      static const char *pageNames[] = { "Navigation" }; // Page rail entries, matching the content switch below
+      const char *pageNames[] = { Tr("Navigation"), Tr("Interface") }; // Page rail entries, matching the content switch below
       if (ImGui::BeginChild("##PrefRail", ImVec2(140.f * dpi, 0.f), ImGuiChildFlags_Borders | ImGuiChildFlags_ResizeX))
       {
          for (int i = 0; i < IM_ARRAYSIZE(pageNames); ++i)
@@ -697,30 +712,30 @@ void EditorChrome::RenderPreferences()
          case 0: // Navigation
          {
             Settings &settings = g_settingsService.GetAppSettings();
-            ImGui::SeparatorText("Orbit && Zoom");
-            if (ImGui::Checkbox("Orbit Around Selection", &editor.m_navOrbitSelection))
+            ImGui::SeparatorText(Tr("Orbit && Zoom"));
+            if (ImGui::Checkbox(Tr("Orbit Around Selection"), &editor.m_navOrbitSelection))
                settings.SetEditor_NavOrbitSelection(editor.m_navOrbitSelection, false);
-            if (ImGui::Checkbox("Zoom To Mouse Position", &editor.m_navZoomToMouse))
+            if (ImGui::Checkbox(Tr("Zoom To Mouse Position"), &editor.m_navZoomToMouse))
                settings.SetEditor_NavZoomToMouse(editor.m_navZoomToMouse, false);
-            if (ImGui::Checkbox("Auto Depth (Orbit Around Point Under Cursor)", &editor.m_navAutoDepth))
+            if (ImGui::Checkbox(Tr("Auto Depth (Orbit Around Point Under Cursor)"), &editor.m_navAutoDepth))
                settings.SetEditor_NavAutoDepth(editor.m_navAutoDepth, false);
-            if (ImGui::Checkbox("Invert Zoom", &editor.m_navInvertZoom))
+            if (ImGui::Checkbox(Tr("Invert Zoom"), &editor.m_navInvertZoom))
                settings.SetEditor_NavInvertZoom(editor.m_navInvertZoom, false);
-            if (ImGui::SliderFloat("Orbit Sensitivity", &editor.m_navOrbitSensitivity, 0.1f, 5.f, "%.1f"))
+            if (ImGui::SliderFloat(Tr("Orbit Sensitivity"), &editor.m_navOrbitSensitivity, 0.1f, 5.f, "%.1f"))
                settings.SetEditor_NavOrbitSensitivity(editor.m_navOrbitSensitivity, false);
-            ImGui::SeparatorText("Input");
-            if (ImGui::Checkbox("Alt + Drag Acts As Middle Button", &editor.m_navAltMiddleButton))
+            ImGui::SeparatorText(Tr("Input"));
+            if (ImGui::Checkbox(Tr("Alt + Drag Acts As Middle Button"), &editor.m_navAltMiddleButton))
                settings.SetEditor_NavAltMiddleButton(editor.m_navAltMiddleButton, false);
-            if (ImGui::Checkbox("Trackpad (Scroll Pans, Ctrl/Cmd+Scroll Zooms)", &editor.m_navTrackpad))
+            if (ImGui::Checkbox(Tr("Trackpad (Scroll Pans, Ctrl/Cmd+Scroll Zooms)"), &editor.m_navTrackpad))
                settings.SetEditor_NavTrackpad(editor.m_navTrackpad, false);
-            if (ImGui::Checkbox("Emulate Numpad (Top Row Digits)", &editor.m_navEmulateNumpad))
+            if (ImGui::Checkbox(Tr("Emulate Numpad (Top Row Digits)"), &editor.m_navEmulateNumpad))
                settings.SetEditor_NavEmulateNumpad(editor.m_navEmulateNumpad, false);
-            if (ImGui::Checkbox("Blender Transform Keys (G / R / S)", &editor.m_navBlenderTransform))
+            if (ImGui::Checkbox(Tr("Blender Transform Keys (G / R / S)"), &editor.m_navBlenderTransform))
                settings.SetEditor_NavBlenderTransform(editor.m_navBlenderTransform, false);
-            ImGui::SeparatorText("View");
+            ImGui::SeparatorText(Tr("View"));
             ViewportPane *const vp = editor.GetTargetViewport();
             float fov = editor.m_navFovY;
-            if (ImGui::SliderFloat("Field Of View", &fov, 15.f, 100.f, "%.1f deg"))
+            if (ImGui::SliderFloat(Tr("Field Of View"), &fov, 15.f, 100.f, "%.1f deg"))
             {
                if (vp != nullptr)
                   vp->SetFov(fov);
@@ -728,8 +743,8 @@ void EditorChrome::RenderPreferences()
                   editor.m_navFovY = clamp(fov, 15.f, 100.f);
                settings.SetEditor_NavFovY(editor.m_navFovY, false);
             }
-            static const char *selectionModes[] = { "Edges", "Edges + Tint", "Hidden" };
-            if (ImGui::BeginCombo("Selection Display", selectionModes[editor.m_navSelectionDisplay]))
+            const char *selectionModes[] = { Tr("Edges"), Tr("Edges + Tint"), Tr("Hidden") };
+            if (ImGui::BeginCombo(Tr("Selection Display"), selectionModes[editor.m_navSelectionDisplay]))
             {
                for (int i = 0; i < 3; i++)
                   if (ImGui::Selectable(selectionModes[i], editor.m_navSelectionDisplay == i))
@@ -739,6 +754,30 @@ void EditorChrome::RenderPreferences()
                   }
                ImGui::EndCombo();
             }
+            break;
+         }
+         case 1: // Interface
+         {
+            ImGui::SeparatorText(Tr("Language"));
+            const Language language = GetLanguage();
+            ImGui::SetNextItemWidth(220.f * dpi);
+            if (ImGui::BeginCombo("##language", LanguageName(language)))
+            {
+               for (int i = 0; i < LanguageCount; ++i)
+               {
+                  const Language candidate = static_cast<Language>(i);
+                  if (ImGui::Selectable(LanguageName(candidate), language == candidate) && candidate != language)
+                  {
+                     SetLanguage(candidate);
+                     // CJK glyphs need a font merged at startup: ask for a restart when switching to one
+                     if (NeedsCJK(candidate) && !editor.m_liveUI.HasCjkFont())
+                        editor.m_liveUI.PushNotification(Tr("Restart the editor to load the Chinese/Japanese font"), 8000);
+                  }
+               }
+               ImGui::EndCombo();
+            }
+            ImGui::TextDisabled("%s", Tr("Language of the editor menus and windows"));
+            ImGui::TextDisabled("%s", Tr("Chinese and Japanese need a system CJK font (restart the editor after switching)"));
             break;
          }
          }

@@ -3,6 +3,7 @@
 #include "core/stdafx.h"
 #include "IAAssistantUI.h"
 
+#include "core/I18n.h"
 #include "core/player.h"
 #include "ui/live/IconsLucide.h"
 #include "ui/live/ImGuiHelpers.h"
@@ -15,7 +16,31 @@
 #include "plugins/iaassistant/common.h"
 
 #include <chrono>
+#include <ctime>
 #include <sstream>
+
+using VPX::I18n::Tr;
+using VPX::I18n::TrIcon;
+
+namespace
+{
+
+   string NowStamp()
+   {
+      const std::time_t now = std::time(nullptr);
+      std::tm local {};
+#ifdef _WIN32
+      localtime_s(&local, &now);
+#else
+      localtime_r(&now, &local);
+#endif
+      char buffer[8];
+      if (std::strftime(buffer, sizeof(buffer), "%H:%M", &local) == 0)
+         return {};
+      return buffer;
+   }
+
+} // namespace
 
 IAAssistantUI::IAAssistantUI(LiveUI &liveUI)
    : m_liveUI(liveUI)
@@ -35,9 +60,7 @@ void IAAssistantUI::Open(const string &initialContext, const string &seedPrompt)
    if (!initialContext.empty())
       m_context = initialContext;
    if (m_chat.empty())
-      m_chat.push_back({ ChatLine::Role::System,
-         "Assistant VPX : analyse la table, propose des changements, ou génère du VBScript. "
-         "Utilise « Exécuter le script » pour appliquer une réponse VBS au runtime." });
+      m_chat.push_back({ ChatLine::Role::System, Tr("VPX assistant: analyse the table, suggest changes or write VBScript, then apply a reply to the runtime with Run script."), {} });
    if (!seedPrompt.empty())
    {
       m_input = seedPrompt;
@@ -107,20 +130,20 @@ string IAAssistantUI::BuildSelectionContext() const
 void IAAssistantUI::InjectTableContext()
 {
    AppendContext(BuildTableContext());
-   m_liveUI.PushNotification("IA: contexte table attaché", 2500);
+   m_liveUI.PushNotification(Tr("AI: table context attached"), 2500);
 }
 
 void IAAssistantUI::InjectSelectionContext()
 {
    AppendContext(BuildSelectionContext());
-   m_liveUI.PushNotification("IA: sélection attachée", 2500);
+   m_liveUI.PushNotification(Tr("AI: selection attached"), 2500);
 }
 
 void IAAssistantUI::RequestAnalyzeTable()
 {
    Open();
    InjectTableContext();
-   m_input = "Analyse cette table Visual Pinball en français (max 6 puces concrètes).";
+   m_input = Tr("Analyse this Visual Pinball table (max 6 concrete bullets).");
    SendCurrentPrompt();
 }
 
@@ -128,7 +151,7 @@ void IAAssistantUI::RequestSuggestTable()
 {
    Open();
    InjectTableContext();
-   m_input = "Propose 5 améliorations concrètes pour le gameplay/layout (français, pas de questions).";
+   m_input = Tr("Suggest 5 concrete gameplay and layout improvements (no questions).");
    SendCurrentPrompt();
 }
 
@@ -139,15 +162,18 @@ void IAAssistantUI::DrainPendingReplies()
       std::lock_guard<std::mutex> lock(m_pendingMutex);
       pending.swap(m_pending);
    }
+   if (pending.empty())
+      return;
    for (auto &line : pending)
       m_chat.push_back(std::move(line));
+   m_scrollToBottom = true;
 }
 
 void IAAssistantUI::SendCurrentPrompt()
 {
    if (m_busy.load())
    {
-      m_liveUI.PushNotification("IA: requête déjà en cours…", 2500);
+      m_liveUI.PushNotification(Tr("AI: request already running…"), 2500);
       return;
    }
    string prompt = m_input;
@@ -157,15 +183,15 @@ void IAAssistantUI::SendCurrentPrompt()
    if (prompt.empty())
       return;
 
-   m_chat.push_back({ ChatLine::Role::User, prompt });
+   m_chat.push_back({ ChatLine::Role::User, prompt, NowStamp() });
    m_input.clear();
+   m_scrollToBottom = true;
 
    string full = prompt;
    if (!m_context.empty())
       full = "Contexte:\n" + m_context + "\n\nQuestion:\n" + prompt;
 
    m_busy = true;
-   m_chat.push_back({ ChatLine::Role::System, "… génération en cours (Ollama peut prendre 1–3 min) …" });
 
    std::thread([this, full]() {
       iaassistant::Config cfg = iaassistant::Config::load(iaassistant::Config::default_config_path());
@@ -182,13 +208,14 @@ void IAAssistantUI::SendCurrentPrompt()
       if (!result.success)
       {
          line.role = ChatLine::Role::Error;
-         line.text = result.error_message.empty() ? "Échec IA" : result.error_message;
+         line.text = result.error_message.empty() ? Tr("AI: the request failed") : result.error_message;
       }
       else
       {
          line.role = ChatLine::Role::Assistant;
          line.text = result.response;
       }
+      line.when = NowStamp();
 
       if (m_alive.load())
       {
@@ -212,7 +239,7 @@ void IAAssistantUI::RunLastReplyAsScript()
    }
    if (script.empty())
    {
-      m_liveUI.PushNotification("IA: aucune réponse à exécuter", 3000);
+      m_liveUI.PushNotification(Tr("AI: no reply to run"), 3000);
       return;
    }
    // Strip markdown fences if present
@@ -230,11 +257,11 @@ void IAAssistantUI::RunLastReplyAsScript()
    }
    if (g_pplayer == nullptr || g_pplayer->m_scriptInterpreter == nullptr)
    {
-      m_liveUI.PushNotification("IA: interpréteur script indisponible (lance la table en Play)", 5000);
+      m_liveUI.PushNotification(Tr("AI: no script interpreter (start the table in Play first)"), 5000);
       return;
    }
    g_pplayer->m_scriptInterpreter->Evaluate(script, true);
-   m_liveUI.PushNotification("IA: script exécuté", 3000);
+   m_liveUI.PushNotification(Tr("AI: script executed"), 3000);
    if (m_liveUI.IsDebuggerOpened())
       m_liveUI.m_debuggerUI.AddLog("[IA] script executed (" + std::to_string(script.size()) + " chars)");
 }
@@ -255,7 +282,165 @@ void IAAssistantUI::CopyLastAssistantReply() const
    if (text.empty())
       return;
    ImGui::SetClipboardText(text.c_str());
-   m_liveUI.PushNotification("IA: réponse copiée", 2000);
+   m_liveUI.PushNotification(Tr("AI: reply copied"), 2000);
+}
+
+bool IAAssistantUI::AtBottom() const
+{
+   return ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4.f;
+}
+
+void IAAssistantUI::RenderToolbar()
+{
+   const float dpi = m_liveUI.GetDPI();
+
+   if (IconButtonInk(ICON_LC_LAYERS, "##IACtxTable"))
+      InjectTableContext();
+   if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("%s", Tr("Attach the table context"));
+   ImGui::SameLine();
+   if (IconButtonInk(ICON_LC_MOUSE_POINTER_2, "##IACtxSel"))
+      InjectSelectionContext();
+   if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("%s", Tr("Attach the editor selection"));
+   ImGui::SameLine();
+   ImGui::BeginDisabled(m_busy.load());
+   if (IconButtonInk(ICON_LC_SEARCH, "##IAAnalyze"))
+      RequestAnalyzeTable();
+   if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("%s", Tr("Analyse the table"));
+   ImGui::SameLine();
+   if (IconButtonInk(ICON_LC_LIGHTBULB, "##IASuggest"))
+      RequestSuggestTable();
+   if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("%s", Tr("Improvement Suggestions"));
+   ImGui::EndDisabled();
+   ImGui::SameLine();
+   if (IconButtonInk(ICON_LC_COPY, "##IACopy"))
+      CopyLastAssistantReply();
+   if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("%s", Tr("Copy the last reply (or the attached context)"));
+   ImGui::SameLine();
+   if (IconButtonInk(ICON_LC_CODE, "##IARunScript"))
+      RunLastReplyAsScript();
+   if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("%s", Tr("Run the last reply as a table script"));
+   ImGui::SameLine();
+   if (IconButtonInk(ICON_LC_TRASH_2, "##IAClear"))
+   {
+      m_chat.clear();
+      m_context.clear();
+      m_scrollToBottom = true;
+   }
+   if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("%s", Tr("Clear the chat and the attached context"));
+
+   if (!m_context.empty())
+   {
+      ImGui::Separator();
+      ImGui::TextDisabled(Tr("Attached context (%zu chars)"), m_context.size());
+      if (ImGui::BeginChild("##IAContext", ImVec2(0.f, 64.f * dpi), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
+         ImGui::TextUnformatted(m_context.c_str());
+      ImGui::EndChild();
+   }
+}
+
+void IAAssistantUI::RenderChatLine(const ChatLine &line, const int id, const float dpi)
+{
+   const char *author = nullptr;
+   ImVec4 authorColor;
+   ImU32 background;
+   switch (line.role)
+   {
+   case ChatLine::Role::User:
+      author = Tr("You");
+      authorColor = ImVec4(0.55f, 0.78f, 1.f, 1.f);
+      background = ImGui::GetColorU32(ImVec4(0.16f, 0.30f, 0.44f, 1.f));
+      break;
+   case ChatLine::Role::Assistant:
+      author = Tr("Assistant");
+      authorColor = ImVec4(0.60f, 0.85f, 0.64f, 1.f);
+      background = ImGui::GetColorU32(ImVec4(0.19f, 0.23f, 0.19f, 1.f));
+      break;
+   case ChatLine::Role::Error:
+      author = Tr("Error");
+      authorColor = ImVec4(1.f, 0.55f, 0.5f, 1.f);
+      background = ImGui::GetColorU32(ImVec4(0.30f, 0.15f, 0.15f, 1.f));
+      break;
+   default:
+      author = Tr("System");
+      authorColor = ImVec4(0.66f, 0.70f, 0.74f, 1.f);
+      background = ImGui::GetColorU32(ImVec4(0.17f, 0.17f, 0.19f, 1.f));
+      break;
+   }
+
+   // The user writes on the right, the assistant answers on the left
+   const bool right = line.role == ChatLine::Role::User;
+   const float pad = 8.f * dpi;
+   const float avail = ImGui::GetContentRegionAvail().x;
+   const float maxBubble = std::max(160.f * dpi, avail * 0.82f);
+   const float wrap = maxBubble - 2.f * pad;
+
+   const string header = line.when.empty() ? string(author) : string(author) + "  " + line.when;
+   const float headerWidth = ImGui::CalcTextSize(header.c_str()).x;
+   if (right)
+      ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, avail - headerWidth));
+   ImGui::TextColored(authorColor, "%s", header.c_str());
+
+   // Width from the text, so short messages keep a small bubble; the height
+   // follows the wrapped text through the auto-resizing child.
+   const ImVec2 natural = ImGui::CalcTextSize(line.text.c_str(), nullptr, false, wrap);
+   const float bubbleWidth = std::min(maxBubble, std::max(96.f * dpi, natural.x + 2.f * pad + 8.f * dpi));
+   if (right)
+      ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, avail - bubbleWidth));
+
+   ImGui::PushID(id);
+   ImGui::PushStyleColor(ImGuiCol_ChildBg, background);
+   ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 9.f * dpi);
+   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
+   if (ImGui::BeginChild("##bubble", ImVec2(bubbleWidth, 0.f), ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoScrollbar))
+   {
+      ImGui::PushTextWrapPos(0.f);
+      ImGui::TextUnformatted(line.text.c_str());
+      ImGui::PopTextWrapPos();
+   }
+   ImGui::EndChild();
+   ImGui::PopStyleVar(2);
+   ImGui::PopStyleColor();
+   ImGui::PopID();
+   ImGui::Dummy(ImVec2(0.f, 2.f * dpi));
+}
+
+void IAAssistantUI::RenderComposer(const float dpi)
+{
+   const ImGuiStyle &style = ImGui::GetStyle();
+
+   // Keep the caret in the field between two messages, as in the chat of a desktop application
+   if (m_focusInput && !m_busy.load())
+   {
+      ImGui::SetKeyboardFocusHere();
+      m_focusInput = false;
+   }
+
+   ImGui::BeginDisabled(m_busy.load());
+   ImGui::SetNextItemWidth(-1.f);
+   const ImVec2 inputPos = ImGui::GetCursorScreenPos();
+   const float inputHeight = ImGui::GetTextLineHeight() * 2.6f + 2.f * style.FramePadding.y;
+   const bool submitted = ImGui::InputTextMultiline("##IAInput", &m_input, ImVec2(-1.f, inputHeight), ImGuiInputTextFlags_CtrlEnterForNewLine);
+   if (m_input.empty() && !ImGui::IsItemActive())
+      ImGui::GetWindowDrawList()->AddText(ImVec2(inputPos.x + style.FramePadding.x + 2.f, inputPos.y + style.FramePadding.y),
+         ImGui::GetColorU32(ImGuiCol_TextDisabled), Tr("Message the assistant…"));
+
+   const bool clicked = ImGui::Button(TrIcon(ICON_LC_ARROW_UP, "Send").c_str());
+   ImGui::SameLine();
+   ImGui::TextDisabled("%s", Tr("Enter sends, Shift+Enter starts a new line"));
+   ImGui::EndDisabled();
+
+   if ((submitted || clicked) && !m_busy.load())
+   {
+      SendCurrentPrompt();
+      m_focusInput = true;
+   }
 }
 
 void IAAssistantUI::Update()
@@ -264,30 +449,10 @@ void IAAssistantUI::Update()
       return;
 
    DrainPendingReplies();
-   // Drop the transient "generating…" line once a real reply arrives
-   if (!m_busy.load() && !m_chat.empty() && m_chat.back().role == ChatLine::Role::System
-      && m_chat.back().text.find("génération") != string::npos)
-   {
-      // keep until pending drained in same frame — remove if last non-pending is still the spinner after drain
-      if (m_chat.size() >= 2 && (m_chat[m_chat.size() - 2].role == ChatLine::Role::Assistant || m_chat[m_chat.size() - 2].role == ChatLine::Role::Error
-                                  || m_chat.back().role == ChatLine::Role::System))
-      {
-         // If we appended assistant after spinner, erase spinner
-         for (size_t i = 0; i + 1 < m_chat.size(); ++i)
-         {
-            if (m_chat[i].role == ChatLine::Role::System && m_chat[i].text.find("génération") != string::npos
-               && (m_chat[i + 1].role == ChatLine::Role::Assistant || m_chat[i + 1].role == ChatLine::Role::Error))
-            {
-               m_chat.erase(m_chat.begin() + static_cast<std::ptrdiff_t>(i));
-               break;
-            }
-         }
-      }
-   }
 
    const float dpi = m_liveUI.GetDPI();
    // Default dock: right edge of the playfield, never over the centre.
-   const ImGuiViewport* const viewport = ImGui::GetMainViewport();
+   const ImGuiViewport *const viewport = ImGui::GetMainViewport();
    const float panelWidth = std::min(560.f * dpi, viewport->WorkSize.x * 0.32f);
    const float panelHeight = std::min(720.f * dpi, viewport->WorkSize.y * 0.8f);
    ImGui::SetNextWindowPos(
@@ -295,102 +460,30 @@ void IAAssistantUI::Update()
       ImGuiCond_FirstUseEver);
    ImGui::SetNextWindowSize(ImVec2(panelWidth, panelHeight), ImGuiCond_FirstUseEver);
    bool open = true;
-   if (ImGui::Begin(ICON_LC_ATOM " IA Assistant", &open))
+   const string title = TrIcon(ICON_LC_ATOM, "AI Assistant") + "###iaassistant";
+   if (ImGui::Begin(title.c_str(), &open))
    {
-      if (IconButtonInk(ICON_LC_LAYERS, "##IACtxTable"))
-         InjectTableContext();
-      if (ImGui::IsItemHovered())
-         ImGui::SetTooltip("Attacher le contexte table");
-      ImGui::SameLine();
-      if (IconButtonInk(ICON_LC_MOUSE_POINTER_2, "##IACtxSel"))
-         InjectSelectionContext();
-      if (ImGui::IsItemHovered())
-         ImGui::SetTooltip("Attacher la sélection éditeur");
-      ImGui::SameLine();
-      ImGui::BeginDisabled(m_busy.load());
-      if (IconButtonInk(ICON_LC_SEARCH, "##IAAnalyze"))
-         RequestAnalyzeTable();
-      if (ImGui::IsItemHovered())
-         ImGui::SetTooltip("Analyser la table");
-      ImGui::SameLine();
-      if (IconButtonInk(ICON_LC_LIGHTBULB, "##IASuggest"))
-         RequestSuggestTable();
-      if (ImGui::IsItemHovered())
-         ImGui::SetTooltip("Suggestions d'amélioration");
-      ImGui::EndDisabled();
-      ImGui::SameLine();
-      if (IconButtonInk(ICON_LC_COPY, "##IACopy"))
-         CopyLastAssistantReply();
-      if (ImGui::IsItemHovered())
-         ImGui::SetTooltip("Copier la dernière réponse (ou le contexte)");
-      ImGui::SameLine();
-      if (IconButtonInk(ICON_LC_CODE, "##IARunScript"))
-         RunLastReplyAsScript();
-      if (ImGui::IsItemHovered())
-         ImGui::SetTooltip("Exécuter la dernière réponse comme VBScript");
-      ImGui::SameLine();
-      if (IconButtonInk(ICON_LC_TRASH_2, "##IAClear"))
-      {
-         m_chat.clear();
-         m_context.clear();
-      }
-      if (ImGui::IsItemHovered())
-         ImGui::SetTooltip("Effacer chat + contexte");
-
-      if (!m_context.empty())
-      {
-         ImGui::Separator();
-         ImGui::TextDisabled("Contexte attaché (%zu car.)", m_context.size());
-         if (ImGui::BeginChild("##IAContext", ImVec2(0.f, 72.f * dpi), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
-            ImGui::TextUnformatted(m_context.c_str());
-         ImGui::EndChild();
-      }
-
+      RenderToolbar();
       ImGui::Separator();
-      if (ImGui::BeginChild("##IAChat", ImVec2(0.f, -ImGui::GetFrameHeightWithSpacing() * 2.2f), ImGuiChildFlags_Borders))
+
+      // Messages, in a scrolling area that leaves room for the composer
+      const float composerHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetTextLineHeightWithSpacing()
+         + ImGui::GetTextLineHeight() * 2.6f + 2.f * ImGui::GetStyle().FramePadding.y + 4.f * dpi;
+      if (ImGui::BeginChild("##IAChat", ImVec2(0.f, -composerHeight), ImGuiChildFlags_Borders))
       {
-         for (const auto &line : m_chat)
-         {
-            ImVec4 color = ImGui::GetStyleColorVec4(ImGuiCol_Text);
-            const char *prefix = "";
-            switch (line.role)
-            {
-            case ChatLine::Role::System:
-               color = ImVec4(0.65f, 0.7f, 0.75f, 1.f);
-               prefix = "[sys] ";
-               break;
-            case ChatLine::Role::User:
-               color = ImVec4(0.55f, 0.85f, 1.f, 1.f);
-               prefix = "Vous: ";
-               break;
-            case ChatLine::Role::Assistant:
-               color = ImVec4(0.7f, 1.f, 0.7f, 1.f);
-               prefix = "IA: ";
-               break;
-            case ChatLine::Role::Error:
-               color = ImVec4(1.f, 0.45f, 0.4f, 1.f);
-               prefix = "Erreur: ";
-               break;
-            }
-            ImGui::PushStyleColor(ImGuiCol_Text, color);
-            ImGui::TextWrapped("%s%s", prefix, line.text.c_str());
-            ImGui::PopStyleColor();
-         }
+         for (size_t i = 0; i < m_chat.size(); ++i)
+            RenderChatLine(m_chat[i], static_cast<int>(i), dpi);
          if (m_busy.load())
-            ImGui::TextDisabled("…");
-         ImGui::SetScrollHereY(1.f);
+            ImGui::TextDisabled("%s  %s", ICON_LC_TIMER, Tr("The assistant is writing…"));
+         if (m_scrollToBottom || AtBottom())
+         {
+            ImGui::SetScrollHereY(1.f);
+            m_scrollToBottom = false;
+         }
       }
       ImGui::EndChild();
 
-      ImGui::BeginDisabled(m_busy.load());
-      ImGui::SetNextItemWidth(-1.f);
-      const bool submit = ImGui::InputTextWithHint("##IAInput", "Message à l'IA (Entrée pour envoyer)", &m_input, ImGuiInputTextFlags_EnterReturnsTrue);
-      if (ImGui::Button(ICON_LC_ZAP " Envoyer") || submit)
-      {
-         SendCurrentPrompt();
-         ImGui::SetKeyboardFocusHere(-1);
-      }
-      ImGui::EndDisabled();
+      RenderComposer(dpi);
    }
    ImGui::End();
    if (!open)

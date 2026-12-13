@@ -1398,6 +1398,8 @@ PropBool(Editor, WindowMaximized, "WindowMaximized"s, "Main window maximized"s, 
 #else
 #define VPX_NAV_ALT_DEFAULT false
 #endif
+// Live editor interface language: 0 = English, 1 = French, 2 = Spanish, 3 = Russian, 4 = Chinese, 5 = Japanese
+PropInt(Editor, Language, "Language"s, "Language of the editor menus and windows (0 = English, 1 = French, 2 = Spanish, 3 = Russian, 4 = Chinese, 5 = Japanese)"s, 0, 5, 0);
 PropBool(Editor, NavOrbitSelection, "Orbit Around Selection"s, "Orbit and zoom around the selected parts instead of the view center"s, true);
 PropBool(Editor, NavZoomToMouse, "Zoom To Mouse Position"s, "Mouse wheel zooms toward the cursor instead of the view center"s, true);
 PropBool(Editor, NavInvertZoom, "Invert Zoom"s, "Invert the direction of the mouse wheel zoom"s, false);

@@ -14,9 +14,11 @@
 #include "editor/EditorChrome.h"
 #include "editor/OutlinerPanel.h"
 #include "editor/PartLibraryPanel.h"
+#include "editor/PluginsModal.h"
 #include "editor/PropertiesPanel.h"
 #include "editor/RendererInspectionModal.h"
 #include "editor/ScriptPanel.h"
+#include "editor/TableReportModal.h"
 #include "editor/ViewportPane.h"
 #include "editor/ops/LayerSpaceChangeOp.h"
 #include "math/matrix.h"
@@ -64,8 +66,10 @@ class EditorUI final
    friend class PropertiesPanel;
    friend class RendererInspectionModal;
    friend class PartLibraryPanel;
+   friend class PluginsModal;
    friend class PartLibraryPane;
    friend class ScriptPanel;
+   friend class TableReportModal;
    friend class ScriptPane;
    friend class BlueprintPane;
    friend class ViewportPane;
@@ -118,6 +122,8 @@ private:
    // Sub components (UI panels & modals)
    EditorChrome m_chrome;
    RendererInspectionModal m_inspectionModal;
+   PluginsModal m_pluginsModal;
+   TableReportModal m_reportModal;
    PartLibraryPanel m_partLibrary;
    ScriptPanel m_scriptPanel;
 

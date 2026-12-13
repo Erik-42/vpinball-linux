@@ -3,6 +3,7 @@
 #include "core/stdafx.h"
 #include "LiveUI.h"
 
+#include "core/I18n.h"
 #include "core/VPApp.h"
 #include "core/VPXPluginAPIImpl.h"
 #include "IconsLucide.h"
@@ -31,6 +32,37 @@ static_assert(sizeof(ImDrawVert) == sizeof(VertexUI) && offsetof(ImDrawVert, pos
 namespace plog
 {
 Record &operator<<(Record &record, const ImVec2 &pt) { return record << '(' << pt.x << ", " << pt.y << ')'; }
+}
+
+namespace
+{
+
+   // Merge a system CJK font into the UI font (the built-in font has no CJK glyphs).
+   // Returns false when no CJK font is installed.
+   bool MergeSystemCjkFont(ImGuiIO &io, const float size, const bool japanese)
+   {
+      static const char *candidates[] = {
+         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+         "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+         "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
+         "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+         "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+      };
+      for (const char *candidate : candidates)
+      {
+         std::error_code ec;
+         if (!std::filesystem::is_regular_file(candidate, ec))
+            continue;
+         ImFontConfig config;
+         config.MergeMode = true;
+         config.PixelSnapH = true;
+         const ImWchar *ranges = japanese ? io.Fonts->GetGlyphRangesJapanese() : io.Fonts->GetGlyphRangesChineseSimplifiedCommon();
+         if (io.Fonts->AddFontFromFileTTF(candidate, size, &config, ranges) != nullptr)
+            return true;
+      }
+      return false;
+   }
+
 }
 
 LiveUI::LiveUI(RenderDevice *const rd)
@@ -62,6 +94,10 @@ LiveUI::LiveUI(RenderDevice *const rd)
 
    // UI fonts
    m_baseFont = io.Fonts->AddFontFromMemoryCompressedTTF(droidsans_compressed_data, droidsans_compressed_size, 13.0f * m_uiScale);
+   // The built-in font covers Latin and Cyrillic but not Chinese nor Japanese: merge a system CJK
+   // font into it when one of those languages is selected (falls back to the Latin font otherwise)
+   if (VPX::I18n::NeedsCJK(VPX::I18n::GetLanguage()))
+      m_hasCjkFont = MergeSystemCjkFont(io, 13.0f * m_uiScale, VPX::I18n::GetLanguage() == VPX::I18n::Language::Japanese);
    // Lucide line icons for the live editor (24 px grid glyphs, drawn a bit larger than the text and centered on it)
    ImFontConfig lucide_config;
    lucide_config.MergeMode = true;

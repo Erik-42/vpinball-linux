@@ -63,6 +63,10 @@ provider et modèle utilisés, date, puis la réponse complète sous `## Analyse
 notification donne le chemin du fichier. Si le dossier n'est pas accessible en écriture,
 l'analyse continue sans rapport.
 
+Le rapport se relit dans l'éditeur : **Tools → Table Report…** (grisé tant qu'aucun
+rapport n'existe) l'affiche en Markdown, avec un bouton **Reload** après une nouvelle
+analyse.
+
 ### Test de la clé et rafraîchissement des modèles
 
 Dès qu'une **API Key** est saisie, le plugin la teste en arrière-plan (`/models`, ou
@@ -170,6 +174,26 @@ pour rester dans un temps de réponse acceptable sur CPU.
 3. Activer `AutoAnalyze` : à chaque démarrage de partie, le plugin analyse la table.
 
 Le résultat s'affiche en notification courte ; le texte complet est écrit dans le log VPX.
+
+### Fenêtre de chat (éditeur et jeu)
+
+**Tools → IA Assistant → Open Chat…** ouvre le panneau de discussion, disponible
+dans l'éditeur comme en partie. Il se présente comme le chat d'une application de
+bureau :
+
+- les messages sont des bulles alignées à droite pour vous, à gauche pour
+  l'assistant, chacune avec son auteur et l'heure ;
+- le champ de saisie accepte plusieurs lignes : **Entrée** envoie le message,
+  **Maj+Entrée** (ou Ctrl+Entrée) ajoute une ligne ;
+- pendant la génération, la saisie est désactivée et « L'assistant écrit… »
+  s'affiche sous les messages ;
+- la barre d'outils joint le contexte de la table ou la sélection courante au
+  prochain message, demande une analyse ou des suggestions d'amélioration,
+  copie la dernière réponse, l'exécute comme script VBS de la table, ou vide la
+  conversation (et le contexte joint).
+
+Le contexte joint est rappelé au-dessus des messages avec sa taille. Les textes
+de la fenêtre suivent la langue de l'éditeur (Préférences → Interface → Langue).
 
 ## CLI de test (sans VPX)
 
