@@ -1,217 +1,153 @@
 # IA Assistant Plugin
 
-Plugin d'assistance IA pour Visual Pinball X - Permet l'analyse, la génération et l'amélioration de tables de flipper.
+Plugin d'assistance IA pour Visual Pinball X sous Linux (MsgPlugin `IAAssistant`).
+Il lit la table réellement ouverte et envoie un contexte structuré à un modèle local
+(Ollama) ou à une API compatible OpenAI.
 
-## Fonctionnalités
+## Fonctionnalités actuelles
 
-- **Analyse de tables existantes** : Analyse les éléments d'une table et suggère des améliorations
-- **Génération d'éléments** : Génère des bumpers, targets, flippers, etc.
-- **Suggestions de thèmes** : Crée des tables complètes à partir de thèmes spécifiés
-- **Validation physique** : Vérifie les configurations physiques et propose des corrections
+- **Lecture réelle des tables**
+  - `.vpx` / `.vpt` : conteneur OLE (`GameStg/GameData`, `GameStg/GameItem*`, `TableInfo/*`)
+  - `.vpz` : pack zip **ou** dossier décompressé (`table.json`, `parts/`, `script.vbs`)
+  - Métadonnées : nom, version, auteur, description
+  - Script VBS : extrait (lignes réelles comptées, contenu borné pour le prompt)
+  - Parties : type et nom de chaque élément (Bumper, Flipper, Light, Ramp, …)
+  - Ressources : nombre d'images, de sons, de collections
+  - Scripts protégés/chiffrés détectés (`SECB`) : le contenu n'est pas envoyé
+- **Analyse IA** au démarrage de partie (`AutoAnalyze`) : le contexte part en tâche de fond,
+  une notification résume la réponse, la réponse complète va au log du plugin.
+- **Clients** : Ollama local, FreeLLM, OpenAI, FCC (via `curl`, aucune dépendance libcurl).
 
-## Providers IA Supportés
+## Limites connues
 
-| Provider | Description | Modèle par défaut |
-|----------|-------------|-------------------|
-| **freellmapi** | API gratuite Ollama | llama3.1:latest |
-| **fcc** | Free Code Camp API | default |
-| **local** | Ollama local | llama3.1:latest |
-| **openai** | OpenAI GPT | gpt-4 |
+- Les coordonnées des éléments ne sont pas extraites des `.vpx` (affichées seulement pour les packs `.vpz`).
+- Le script envoyé est un extrait (1200 caractères en local, 8000 en distant).
+- Aucune écriture dans la table : le plugin suggère, il n'applique pas encore de modifications.
+- Un seul appel IA à la fois (les requêtes locales sont sérialisées par Ollama).
 
-## Installation
+## Providers
 
-### Sur Linux
+| Profil | Provider | Endpoint par défaut | Modèle par défaut |
+|--------|----------|---------------------|-------------------|
+| `local` | `local` | Ollama, `http://127.0.0.1:11434` | `llama3.1:latest` |
+| `freellmapi` | `freellmapi` | `http://127.0.0.1:3001/v1` (routeur FreeLLMAPI) | `auto` |
+| `fcc` | `fcc` | `http://127.0.0.1:8082/v1` (free-claude-code) | `claude-haiku-5-5` |
+| `openai` | `openai` | `https://api.openai.com/v1` | `gpt-4o-mini` |
 
-```bash
-# Le plugin est inclus dans le package .deb
-sudo dpkg -i vpinball_*.deb
+Alias acceptés dans le champ `Provider` : `free-claude-code`, `claude-code`, `fcc-server`
+→ `fcc` ; `ollama` → `local` ; `freellm-api` → `freellmapi`.
 
-# Vérifier l'installation
-ls /usr/lib/vpinball/plugins/iaassistant/
+Pour `local`, aucune clé n'est nécessaire ; le plugin vérifie qu'Ollama répond
+(`/api/tags`) avant d'envoyer la requête. `fcc` accepte aussi les appels sans clé
+(son serveur local n'en demande pas) ; `freellmapi` et `openai` exigent une clé.
+
+## Configuration
+
+Réglages exposés dans VPX (F12 → Plugins) : `Profil`, `Provider`, `API Base URL`,
+`API Key`, `Model`, `Modèles détectés`, `Analyze table on game start`.
+
+### Profils (plusieurs providers configurés en parallèle)
+
+`Profil` est la configuration active. Chaque profil garde son fournisseur, son URL, sa
+clé et son modèle : changer de profil réapplique ces quatre valeurs aux champs
+`Provider` / `API Base URL` / `API Key` / `Model`, et les champs édités sont réécrits
+dans le profil actif à chaque rechargement.
+
+Quatre profils sont créés au premier lancement : `local`, `freellmapi`, `fcc`, `openai`.
+Pour en ajouter un, dupliquez une entrée `profiles` du fichier de configuration (ou
+éditez `Provider` puis sauvez : le profil actif prend le nouveau fournisseur).
+
+`Modèles détectés` liste les modèles du **profil actif** : Ollama `/api/tags` en local,
+`/models` du fournisseur sinon (clé envoyée si elle existe). Choisir une entrée recopie
+le nom dans `Model`, qui reste la valeur de référence — utile pour saisir un modèle absent
+de la liste. La liste est construite au chargement du plugin : après un changement de
+profil ou un `ollama pull`, relancez VPX pour la rafraîchir.
+Vérification sans VPX : `./plugins/iaassistant/tools/iaassistant-cli models`.
+
+Fichier : `~/.config/vpinball/iaassistant.conf` (droits `0600`)
+
+```json
+{
+  "active_profile": "fcc",
+  "profiles": [
+    { "name": "local", "provider": "local", "api_base_url": "", "api_key": "", "model": "llama3.1:latest" },
+    { "name": "freellmapi", "provider": "freellmapi", "api_base_url": "http://127.0.0.1:3001/v1", "api_key": "", "model": "auto" },
+    { "name": "fcc", "provider": "fcc", "api_base_url": "http://127.0.0.1:8082/v1", "api_key": "", "model": "claude-haiku-5-5" },
+    { "name": "openai", "provider": "openai", "api_base_url": "", "api_key": "", "model": "gpt-4o-mini" }
+  ],
+  "api_provider": "fcc",
+  "api_base_url": "http://127.0.0.1:8082/v1",
+  "api_key": "",
+  "model": "claude-haiku-5-5",
+  "max_tokens": 320,
+  "temperature": 0.3,
+  "timeout_seconds": 240
+}
 ```
 
-### Configuration
+Les champs plats (`api_provider`, `api_base_url`, `api_key`, `model`) dupliquent le profil
+actif : un ancien fichier sans `profiles` est migré automatiquement au chargement.
 
-1. Créez le fichier de configuration :
-   ```bash
-   mkdir -p ~/.config/vpinball/tables/iaassistant/
-   cp /usr/share/doc/vpinball/examples/iaassistant.conf ~/.config/vpinball/iaassistant.conf
-   ```
-
-2. Configurez votre provider IA préféré :
-   ```json
-   {
-       "api_provider": "freellmapi",
-       "api_key": "votre_cle_api",
-       "api_base_url": "https://api.freellmapi.com/v1",
-       "temperature": 0.7,
-       "max_tokens": 2048
-   }
-   ```
+En local, le plugin borne le budget de réponse (160–256 tokens) et le budget de script
+pour rester dans un temps de réponse acceptable sur CPU.
 
 ## Utilisation
 
-### Interface Graphique
+1. Ouvrir une table dans l'éditeur ou lancer une partie.
+2. F12 → Plugins → activer **IA Assistant**, choisir le provider et le modèle.
+3. Activer `AutoAnalyze` : à chaque démarrage de partie, le plugin analyse la table.
 
-1. Lancez Visual Pinball X
-2. Allez dans **Plugins > IA Assistant > Options**
-3. Configurez votre provider IA
-4. Utilisez les raccourcis clavier :
-   - `Ctrl+I` : Analyser la table actuelle
-   - `Ctrl+G` : Générer des éléments
-   - `Ctrl+S` : Suggérer des améliorations
+Le résultat s'affiche en notification courte ; le texte complet est écrit dans le log VPX.
 
-### Via Script Python
-
-```python
-from ia_assistant_example import IAAssistant, GenerationOptions
-
-# Initialiser l'assistant
-assistant = IAAssistant("~/.config/vpinball/iaassistant.conf")
-
-# Analyser une table existante
-result = assistant.analyze_table("/path/to/table.vpx")
-improvements = result["response"]
-
-# Générer une nouvelle table
-options = GenerationOptions(
-    manufacturer="Williams",
-    theme="Space Adventure",
-    difficulty="intermediate",
-    include_scripts=True
-)
-new_table = assistant.generate_table(options)
-```
-
-### Via Command Line
+## CLI de test (sans VPX)
 
 ```bash
-# Analyser une table
-vpinball -LiveEdit --ia-analyze table.vpx
+./plugins/iaassistant/tools/build-cli.sh
 
-# Générer une table
-vpinball -IA-Generate --theme "Fantasy" --difficulty expert
+# Ce que le plugin lit réellement dans la table
+./plugins/iaassistant/tools/iaassistant-cli dump   tables/exampleTable.vpz
+./plugins/iaassistant/tools/iaassistant-cli dump   "tables/Bumper (1977).vpx"
+
+# Prompt exact qui serait envoyé (aucun appel modèle)
+./plugins/iaassistant/tools/iaassistant-cli prompt "tables/Bumper (1977).vpx"
+
+# Appels réels (Ollama doit tourner : ollama serve)
+IA_PROVIDER=local ./plugins/iaassistant/tools/iaassistant-cli suggest "tables/Bumper (1977).vpx"
+IA_PROVIDER=local ./plugins/iaassistant/tools/iaassistant-cli ask "Explique LeftFlipper en 2 phrases"
 ```
 
-## Format des Tables Générées
+Variables : `IA_PROVIDER`, `IA_MODEL`, `IA_BASE_URL`, `IA_API_KEY`.
 
-Le plugin génère des tables dans le format JSON suivant :
-
-```json
-{
-    "table_name": "Space Invaders",
-    "manufacturer": "Williams",
-    "elements": [
-        {
-            "type": "bumper",
-            "name": "Bumper1",
-            "x": 320,
-            "y": 240,
-            "z": 0,
-            "rotation": 0,
-            "properties": {
-                "size": "medium",
-                "score": 100
-            }
-        },
-        {
-            "type": "flipper",
-            "name": "LeftFlipper",
-            "x": 100,
-            "y": 350,
-            "angle": "180"
-        }
-    ],
-    "physics": {
-        "gravity": 9.81,
-        "mass": 1.0,
-        "friction": 0.5
-    },
-    "scripts": {
-        "vbs": "Sub Main()\nEnd Sub"
-    }
-}
-```
-
-## Configuration par Provider
-
-### FreeLlmApi
-
-```json
-{
-    "api_provider": "freellmapi",
-    "api_key": "your_api_key",
-    "api_base_url": "https://api.freellmapi.com/v1",
-    "model": "llama3.1:latest"
-}
-```
-
-### FCC (Free Code Camp)
-
-```json
-{
-    "api_provider": "fcc",
-    "api_key": "your_api_key",
-    "api_base_url": "https://api.fcc.dev"
-}
-```
-
-### Ollama Local
-
-```bash
-# Installer Ollama
-curl -fsSL https://ollama.com/install.sh | sh
-
-# Télécharger le modèle
-ollama pull llama3.1:latest
-
-# Configurer le plugin
-{
-    "api_provider": "local",
-    "api_base_url": "http://localhost:11434",
-    "model": "llama3.1:latest"
-}
-```
-
-## Développement
-
-### Structure du Plugin
+## Architecture
 
 ```
 plugins/iaassistant/
-├── ia_assistant.cpp      # Point d'entrée principal
-├── ai_client.cpp         # Clients API IA
-├── table_analyzer.cpp    # Analyse de tables
-├── ia_assistant.h        # En-têtes
-├── common.h              # Définitions communes
-└── plugin.cfg            # Configuration du plugin
+├── ia_assistant.cpp     # MsgPlugin, settings, hook game-start, notifications
+├── ai_client.cpp        # Config JSON + clients HTTP (curl) + construction des prompts
+├── table_analyzer.cpp   # orchestration : fichier → TableAnalysis
+├── table_reader.cpp     # formats : OLE (.vpx/.vpt) via POLE, packs .vpz via miniz
+├── common.h             # types partagés (Config, TableAnalysis, IClientAI)
+├── plugin.cfg           # id IAAssistant → IAAssistantPluginLoad
+└── tools/               # CLI de test (build-cli.sh + iaassistant_cli.cpp)
 ```
 
-### Compiler le Plugin
+Dépendances : POLE (lecture OLE) et miniz (lecture zip), toutes deux déjà dans `third-party/`.
+
+## Compiler
 
 ```bash
-# Depuis le répertoire racine du projet
-cmake -DBUILD_APP=ON -DRENDERER=BGFX -DPLATFORM=linux -DARCH=x64 -B build
-cmake --build build --target IAAssistantPlugin
+cmake --build build --target IAAssistantPlugin -j"$(nproc)"
+# → build/plugins/iaassistant/plugin-iaassistant.so
 ```
 
-## API du Plugin
+Copier `plugin-iaassistant.so` + `plugin.cfg` dans le dossier `plugins/iaassistant/`
+de l'installation VPX (à côté du binaire).
 
-### Fonctions Exportées
+## Feuille de route
 
-| Fonction | Description |
-|----------|-------------|
-| `InitializePlugin(hwnd_parent)` | Initialise le plugin |
-| `ProcessPlugin()` | Traitement chaque frame |
-| `ShutdownPlugin()` | Nettoyage |
-| `ShowOptionsDialog(hwnd_parent)` | Affiche les options |
-| `AnalyzeCurrentTable()` | Analyse la table active |
-| `GenerateTable(theme, difficulty)` | Génère une nouvelle table |
+Voir [ROADMAP.md](../plugins/iaassistant/ROADMAP.md) : prochaine étape = actions
+manuelles en cours d'édition (bouton/menu) et application des suggestions dans la table.
 
 ## Licence
 
-GPL-3.0-or-later - Voir le fichier LICENSE du projet principal.
-
-## Contributing
-
-Les contributions sont les bienvenues ! Veuillez soumettre vos modifications via des Pull Requests.
+GPL-3.0-or-later — voir `LICENSE` du projet.

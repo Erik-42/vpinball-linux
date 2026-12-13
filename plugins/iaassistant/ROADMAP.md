@@ -1,6 +1,6 @@
 # Roadmap — IA Assistant (`plugins/iaassistant`)
 
-Dernière mise à jour : 2026-12-02
+Dernière mise à jour : 2026-12-13
 
 ## État actuel (bilan)
 
@@ -11,21 +11,24 @@ Dernière mise à jour : 2026-12-02
 | MsgPlugin | `IAAssistantPluginLoad` / `Unload` |
 | `plugin.cfg` | Format MsgPlugin + `plugin-iaassistant.so` |
 | Build | Cible CMake `IAAssistantPlugin` → `.so` |
-| Settings | Provider, URL, clé, modèle, AutoAnalyze |
-| Config JSON | `~/.config/vpinball/iaassistant.conf` load/save |
-| Clients IA | local Ollama, FreeLLM, OpenAI, FCC via `curl` CLI |
-| Analyse VPZ | Lecture `table.json` + `parts/` + extrait `script.vbs` |
-| UX minimale | Notifications à l’ouverture de table |
+| Settings | Profil (multi-providers), Provider, URL, clé, modèle, AutoAnalyze |
+| Profils | `local`, `freellmapi`, `fcc`, `openai` côte à côte : URL/clé/modèle par profil, migration auto des anciens fichiers |
+| Config JSON | `~/.config/vpinball/iaassistant.conf` load/save (`active_profile` + `profiles[]`, champs plats en miroir, `0600`) |
+| Clients IA | local Ollama, FreeLLMAPI (`:3001`), free-claude-code (`:8082`), OpenAI via `curl` CLI |
+| Lecture `.vpx`/`.vpt` | Conteneur OLE : `TableInfo/*`, `CODE` (script), `GameItem*` (type + nom), compteurs images/sons/collections |
+| Lecture `.vpz` | Pack zip **ou** dossier : `table.json`, `parts/`, `script.vbs` |
+| Prompts | Métadonnées + répartition des parties + noms + extrait de script borné |
+| UX minimale | Notification de progression + aperçu, réponse complète au log |
 
 ### Reste à faire
 
 | Zone | Détail |
 |------|--------|
-| Phase 2+ | Parse `.vpx` binaire / `.vpz` zip ; scripts complets |
-| Phase 3 | OverlayUI / panneau résultats long ; action manuelle Analyze |
+| Phase 3 | Action manuelle (menu/bouton) + panneau résultats long (OverlayUI) |
 | Phase 4 | `ApplyGeneratedElements` (écriture parts) |
-| Phase 5 | Tests automatisés + inclusion packages |
-| Packaging | Inclure le `.so` dans stage/deb/AppImage (bundle) |
+| Phase 5 | Tests automatisés (CLI) + checklist de livraison |
+| Coordonnées | Extraire positions/tailles des `GameItem*` (aujourd’hui nom + type seulement) |
+| Streaming | Afficher la réponse au fil de l’eau (NDJSON Ollama) |
 ```mermaid
 flowchart LR
   subgraph done [Fait]
@@ -56,25 +59,36 @@ flowchart LR
 Fait : MsgPlugin Load/Unload, `plugin.cfg`, build `.so`, settings, config JSON,
 clients via `curl`, analyse VPZ basique, notifs game-start. Linux-only.
 
-### Phase 1 — Config & providers (P0/P1)
+### Phase 1 — Config & providers (P0/P1) ✅
 
-1. Implémenter `Config::load` / `save` (JSON sous `~/.config/vpinball/iaassistant.conf`).
-2. Enregistrer settings via `msgApi->RegisterSetting` (provider, URL, clé, modèle, timeout).
-3. Finir client **local Ollama** (`/api/chat` ou `/v1/chat/completions`).
-4. Client OpenAI optionnel (même schéma chat completions).
-5. Ne pas exiger de clé pour `local` ; clé optionnelle pour FreeLLM selon provider.
+Fait :
+
+1. `Config::load` / `save` (JSON sous `~/.config/vpinball/iaassistant.conf`, `0600`).
+2. Settings via `msgApi->RegisterSetting` (profil, provider, URL, clé, modèle, AutoAnalyze).
+3. Client **local Ollama** (`/api/generate`, `/api/tags`).
+4. Clients OpenAI-compatibles : `fcc` (free-claude-code), `freellmapi`, `openai`.
+5. Clé non requise pour `local` et `fcc` (serveur local), requise pour `openai`/`freellmapi`.
+6. **Profils multiples** : `active_profile` + `profiles[]` (nom, provider, URL, clé, modèle),
+   bascule depuis le menu `Profil`, migration transparente des anciens fichiers plats,
+   alias `free-claude-code` → `fcc`.
 
 **Critère de fin** : un appel réel vers Ollama local retourne du texte dans les logs / notif.
 
-### Phase 2 — Contexte table réel (P1)
+Reste : édition/création de profils depuis l'UI (aujourd'hui via le JSON ou en éditant
+`Provider`), rafraîchissement du menu des modèles sans redémarrer VPX.
 
-1. Via `VPXPluginAPI` : chemin table, nom, mode live/edit.
-2. Pour `.vpz` : lire `table.json` + liste `parts/` (types / noms / positions).
-3. Pour `.vpx` : au minimum extraire le script VBS ; parser éléments en itération 2.
-4. Brancher `TableAnalyzer` sur ces données (supprimer les stubs hardcodés).
-5. Prompts structurés (analyse / suggestions) avec budget tokens.
+### Phase 2 — Contexte table réel (P1) ✅
 
-**Critère de fin** : analyse d’`exampleTable` liste des parts réelles.
+Fait :
+
+1. Chemin table via `VPXPluginAPI` (`GetTableInfo`).
+2. `.vpz` : `table.json` + `parts/` lus depuis un zip ou un dossier.
+3. `.vpx` / `.vpt` : lecture OLE — script VBS (`CODE`), métadonnées (`TableInfo/*`),
+   parties (`GameItem*` : type + nom), compteurs d’assets, détection script protégé.
+4. `TableAnalyzer` ne renvoie plus de stub pour ces formats.
+5. Prompts structurés avec budget de script adapté au provider.
+
+Reste : positions/tailles des parties (les `GameItem*` n’exposent que type + nom ici).
 
 ### Phase 3 — UX in-editor (P1/P2)
 
@@ -82,6 +96,9 @@ clients via `curl`, analyse VPZ basique, notifs game-start. Linux-only.
 2. Feedback : `PushNotification` + panneau OverlayUI (résumé markdown / JSON).
 3. Raccourci clavier si l’API le permet ; sinon commande LiveUI.
 4. Gestion erreurs réseau / timeout / JSON invalide (messages clairs).
+
+État : notification de progression (« 345 éléments, 1925 lignes de script »), aperçu en
+notification, réponse complète dans le log. Manque : déclenchement manuel et panneau long.
 
 **Critère de fin** : depuis une table ouverte, lancer une analyse et lire le résultat sans quitter VPX.
 
@@ -116,4 +133,6 @@ clients via `curl`, analyse VPZ basique, notifs game-start. Linux-only.
 
 `Phase 0 → 1 → 2 → 3 → 4 → 5`
 
-Prochaine action concrète : **Phase 0** (MsgPlugin + `.so` Linux).
+Prochaine action concrète : **Phase 3** — déclencher l’analyse à la demande depuis
+l’éditeur (menu plugin / action) et afficher la réponse complète (panneau ou
+notifications successives), puis Phase 4 (application des suggestions).

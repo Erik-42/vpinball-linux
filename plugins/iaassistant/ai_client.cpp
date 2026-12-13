@@ -2,9 +2,11 @@
 // IA Assistant — AI HTTP clients (Linux: curl CLI, no libcurl-dev required)
 
 #include "common.h"
+#include "http_util.h"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -15,68 +17,6 @@
 
 namespace iaassistant {
 namespace {
-
-std::string shell_quote(const std::string& s)
-{
-   std::string out = "'";
-   for (char c : s) {
-      if (c == '\'')
-         out += "'\\''";
-      else
-         out += c;
-   }
-   out += '\'';
-   return out;
-}
-
-struct HttpResult {
-   std::string body;
-   std::string error;
-   int curl_exit = 0;
-};
-
-HttpResult http_get(const std::string& url, int timeout_seconds)
-{
-   namespace fs = std::filesystem;
-   HttpResult out;
-   const fs::path errf = fs::temp_directory_path() / ("iaassistant-get-" + std::to_string(getpid()) + ".err");
-   std::ostringstream cmd;
-   cmd << "curl -sS --max-time " << timeout_seconds
-       << ' ' << shell_quote(url)
-       << " 2>" << shell_quote(errf.string());
-
-   FILE* pipe = popen(cmd.str().c_str(), "r");
-   if (!pipe) {
-      fs::remove(errf);
-      out.error = "popen(curl) failed";
-      return out;
-   }
-   std::array<char, 4096> buf {};
-   while (fgets(buf.data(), static_cast<int>(buf.size()), pipe))
-      out.body += buf.data();
-   out.curl_exit = pclose(pipe);
-   if (WIFEXITED(out.curl_exit))
-      out.curl_exit = WEXITSTATUS(out.curl_exit);
-
-   std::string err;
-   {
-      std::ifstream efs(errf);
-      err.assign(std::istreambuf_iterator<char>(efs), std::istreambuf_iterator<char>());
-   }
-   fs::remove(errf);
-
-   if (out.body.empty()) {
-      if (!err.empty())
-         out.error = err;
-      else if (out.curl_exit == 28)
-         out.error = "curl timeout talking to AI service";
-      else if (out.curl_exit != 0)
-         out.error = "curl exit " + std::to_string(out.curl_exit);
-      else
-         out.error = ERR_CONNECTION_FAILED;
-   }
-   return out;
-}
 
 void stop_local_model(const std::string& model)
 {
@@ -161,18 +101,119 @@ std::string summarize_elements(const TableAnalysis& analysis, size_t max_items =
    for (const auto& elem : analysis.elements) {
       if (!interesting(elem.type))
          continue;
-      prompt << "- " << elem.name << " type=" << static_cast<int>(elem.type)
-             << " at (" << elem.x << ", " << elem.y << ")\n";
+      prompt << "- " << elem.name << " [" << (elem.type_name.empty() ? "?" : elem.type_name) << "]";
+      if (elem.x != 0.f || elem.y != 0.f)
+         prompt << " at (" << elem.x << ", " << elem.y << ")";
+      prompt << "\n";
       if (++n >= max_items)
          return prompt.str();
    }
    for (const auto& elem : analysis.elements) {
       if (interesting(elem.type))
          continue;
-      prompt << "- " << elem.name << " type=" << static_cast<int>(elem.type) << "\n";
+      prompt << "- " << elem.name << " [" << (elem.type_name.empty() ? "?" : elem.type_name) << "]\n";
       if (++n >= max_items)
          break;
    }
+   return prompt.str();
+}
+
+std::string table_header(const TableAnalysis& analysis)
+{
+   std::ostringstream out;
+   const std::string name = analysis.name.empty() ? analysis.filename : analysis.name;
+   out << "Table: " << name;
+   if (!analysis.version.empty())
+      out << " v" << analysis.version;
+   if (!analysis.author.empty())
+      out << " by " << analysis.author;
+   if (!analysis.format.empty())
+      out << " [" << analysis.format << "]";
+   out << "\n";
+   if (!analysis.description.empty()) {
+      // Metadata often contains a changelog: keep one readable line for the prompt.
+      std::string description;
+      bool space = false;
+      for (const char c : analysis.description) {
+         const bool isSpace = (c == '\r' || c == '\n' || c == '\t' || c == ' ');
+         if (isSpace) {
+            space = !description.empty();
+         } else {
+            if (space) {
+               description += ' ';
+               space = false;
+            }
+            description += c;
+         }
+      }
+      if (description.size() > 200)
+         description = description.substr(0, 197) + "...";
+      out << "Description: " << description << "\n";
+   }
+   if (analysis.image_count || analysis.sound_count || analysis.collection_count)
+      out << "Assets: " << analysis.image_count << " images, " << analysis.sound_count
+          << " sounds, " << analysis.collection_count << " collections\n";
+   if (analysis.script_protected)
+      out << "Script: protected/encrypted (content unavailable)\n";
+   else if (analysis.script_line_count)
+      out << "Script: " << analysis.script_line_count << " lines\n";
+   return out.str();
+}
+
+std::string elements_by_type(const TableAnalysis& analysis)
+{
+   std::map<std::string, int> counts;
+   for (const auto& elem : analysis.elements)
+      ++counts[elem.type_name.empty() ? std::string("Other") : elem.type_name];
+
+   std::vector<std::pair<std::string, int>> sorted(counts.begin(), counts.end());
+   std::sort(sorted.begin(), sorted.end(),
+      [](const auto& a, const auto& b) { return a.second > b.second; });
+
+   std::ostringstream out;
+   out << "Elements: " << analysis.elements.size() << " (";
+   size_t shown = 0;
+   for (const auto& [type, count] : sorted) {
+      if (shown++ >= 8)
+         break;
+      if (shown > 1)
+         out << ", ";
+      out << type << " " << count;
+   }
+   out << ")\n";
+   return out.str();
+}
+
+std::string script_excerpt(const TableAnalysis& analysis, size_t max_chars)
+{
+   if (analysis.scripts.empty())
+      return {};
+   std::string out;
+   bool truncated = false;
+   for (const auto& line : analysis.scripts) {
+      if (out.size() + line.size() + 1 > max_chars) {
+         truncated = true;
+         break;
+      }
+      if (!out.empty())
+         out += '\n';
+      out += line;
+   }
+   if (truncated)
+      out += "\n' [… script tronqué]";
+   return out;
+}
+
+std::string build_table_prompt(const TableAnalysis& analysis, const std::string& question, size_t script_budget)
+{
+   std::ostringstream prompt;
+   prompt << question << "\n\n"
+          << table_header(analysis)
+          << elements_by_type(analysis)
+          << summarize_elements(analysis, 16);
+   const std::string script = script_excerpt(analysis, script_budget);
+   if (!script.empty())
+      prompt << "\nScript VBS (extrait):\n```vbs\n" << script << "\n```\n";
    return prompt.str();
 }
 
@@ -269,9 +310,11 @@ public:
 
    bool is_configured() const override
    {
-      if (name_ == "local")
+      // fcc serves models locally without authentication, freellmapi too in
+      // its default keyless mode; openai and remote bases need a key.
+      if (name_ == "local" || name_ == "fcc" || name_ == "freellmapi")
          return true;
-      return !config_.api_key.empty() || name_ == "freellmapi";
+      return !config_.api_key.empty();
    }
 
    AIResult call(const std::string& prompt) override
@@ -287,7 +330,7 @@ public:
 
       const int timeout = config_.timeout_seconds > 0 ? config_.timeout_seconds : 180;
       const int predict = (name_ == "local")
-         ? std::min(std::max(config_.max_tokens, 32), 80)
+         ? std::min(std::max(config_.max_tokens, 128), 192)
          : config_.max_tokens;
       const std::string model = config_.model.empty() ? "llama3.1:latest" : config_.model;
 
@@ -316,7 +359,7 @@ public:
                { "options", {
                   { "temperature", config_.temperature },
                   { "num_predict", predict },
-                  { "num_ctx", 1024 }
+                  { "num_ctx", 4096 }
                } }
             };
             body = ollama.dump();
@@ -333,11 +376,13 @@ public:
 
    AIResult analyze_table(const TableAnalysis& analysis) override
    {
-      std::ostringstream prompt;
-      prompt << "Assistant flipper VPX. Reponds en francais, max 5 puces courtes.\n"
-             << "Fichier: " << analysis.filename << "\n"
-             << summarize_elements(analysis, 12);
-      return call(prompt.str());
+      const bool local = (name_ == "local");
+      const std::string question =
+         "Tu es un assistant expert Visual Pinball X pour le developpement de tables.\n"
+         "Reponds en francais, "
+         + std::string(local ? "3 puces courtes (20 mots max chacune)" : "5 puces courtes") + ".\n"
+         "Analyse cette table: coherence du layout, gameplay, points faibles du script.";
+      return call(build_table_prompt(analysis, question, local ? 900 : 8000));
    }
 
    AIResult generate_elements(const GenerationOptions& options) override
@@ -360,23 +405,156 @@ public:
 
    AIResult suggest_improvements(const TableAnalysis& analysis) override
    {
-      std::ostringstream prompt;
-      prompt << "Tu es un expert Visual Pinball. Donne exactement 5 conseils concrets "
-             << "pour ameliorer le gameplay/layout (pas de questions). Francais, puces courtes.\n"
-             << summarize_elements(analysis, 12);
-      return call(prompt.str());
+      const bool local = (name_ == "local");
+      const std::string question =
+         "Tu es un expert Visual Pinball qui aide a developper des tables.\n"
+         "Donne "
+         + std::string(local ? "3" : "5")
+         + " ameliorations concretes (layout, gameplay, script), puces courtes "
+           "(20 mots max), en francais, sans poser de question.";
+      return call(build_table_prompt(analysis, question, local ? 900 : 8000));
    }
 };
 
 } // namespace
 
+std::string table_prompt_preview(const TableAnalysis& analysis, bool local)
+{
+   const std::string question =
+      "Tu es un assistant expert Visual Pinball X pour le developpement de tables.\n"
+      "Reponds en francais, "
+      + std::string(local ? "3 puces courtes (20 mots max chacune)" : "5 puces courtes") + ".\n"
+      "Analyse cette table: coherence du layout, gameplay, points faibles du script.";
+   return build_table_prompt(analysis, question, local ? 900 : 8000);
+}
+
+std::string normalize_provider(const std::string& provider)
+{
+   std::string p;
+   for (char c : provider) {
+      if (c == '_' || c == ' ')
+         p += '-';
+      else
+         p += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+   }
+   if (p.empty() || p == "ollama" || p == "llama" || p == "locale")
+      return "local";
+   if (p == "free-claude-code" || p == "freeclaudecode" || p == "claude-code" || p == "fcc"
+      || p == "free-claude" || p == "fcc-server")
+      return "fcc";
+   if (p == "freellm-api" || p == "freellmapi" || p == "free-llm-api")
+      return "freellmapi";
+   if (p == "openai" || p == "gpt")
+      return "openai";
+   return p;
+}
+
+std::string provider_default_base(const std::string& provider)
+{
+   const std::string p = normalize_provider(provider);
+   if (p == "freellmapi")
+      return "http://127.0.0.1:3001/v1"; // local FreeLLMAPI router
+   if (p == "fcc")
+      return "http://127.0.0.1:8082/v1"; // local free-claude-code server
+   if (p == "openai")
+      return "https://api.openai.com/v1";
+   return "http://127.0.0.1:11434"; // Ollama
+}
+
+std::vector<ProviderProfile> Config::default_profiles()
+{
+   ProviderProfile local;
+   local.name = "local";
+   local.provider = "local";
+   local.model = "llama3.1:latest";
+
+   ProviderProfile freellmapi;
+   freellmapi.name = "freellmapi";
+   freellmapi.provider = "freellmapi";
+   freellmapi.api_base_url = provider_default_base("freellmapi");
+   freellmapi.model = "auto";
+
+   ProviderProfile fcc;
+   fcc.name = "fcc";
+   fcc.provider = "fcc";
+   fcc.api_base_url = provider_default_base("fcc");
+   fcc.model = "claude-haiku-5-5";
+
+   ProviderProfile openai;
+   openai.name = "openai";
+   openai.provider = "openai";
+   openai.model = "gpt-4o-mini";
+
+   return { local, freellmapi, fcc, openai };
+}
+
+const ProviderProfile* Config::profile(const std::string& name) const
+{
+   for (const ProviderProfile& p : profiles)
+      if (p.name == name)
+         return &p;
+   return nullptr;
+}
+
+bool Config::use_profile(const std::string& name)
+{
+   const ProviderProfile* p = profile(name);
+   if (!p)
+      return false;
+   active_profile = p->name;
+   api_provider = normalize_provider(p->provider.empty() ? p->name : p->provider);
+   api_base_url = p->api_base_url;
+   api_key = p->api_key;
+   if (!p->model.empty())
+      model = p->model;
+   return true;
+}
+
+void Config::sync_active_profile()
+{
+   api_provider = normalize_provider(api_provider);
+   if (active_profile.empty())
+      active_profile = api_provider;
+
+   ProviderProfile* target = nullptr;
+   for (ProviderProfile& p : profiles) {
+      if (p.name == active_profile) {
+         target = &p;
+         break;
+      }
+   }
+   if (!target) {
+      // Renamed by hand in the Provider field: reuse a profile with that
+      // provider, otherwise adopt the provider name as the profile name.
+      for (ProviderProfile& p : profiles) {
+         if (normalize_provider(p.name) == api_provider || normalize_provider(p.provider) == api_provider) {
+            target = &p;
+            break;
+         }
+      }
+      if (target) {
+         active_profile = target->name;
+      } else {
+         ProviderProfile created;
+         created.name = active_profile;
+         profiles.push_back(created);
+         target = &profiles.back();
+      }
+   }
+   target->provider = api_provider;
+   target->api_base_url = api_base_url;
+   target->api_key = api_key;
+   target->model = model;
+   if (target->name.empty())
+      target->name = api_provider;
+}
+
 Config Config::load(const std::string& config_path)
 {
    Config cfg;
    std::ifstream in(config_path);
-   if (!in)
-      return cfg;
-   try {
+   const bool opened = static_cast<bool>(in);
+   if (opened) try {
       nlohmann::json j;
       in >> j;
       if (j.contains("api_provider")) cfg.api_provider = j["api_provider"].get<std::string>();
@@ -386,8 +564,60 @@ Config Config::load(const std::string& config_path)
       if (j.contains("max_tokens")) cfg.max_tokens = j["max_tokens"].get<int>();
       if (j.contains("temperature")) cfg.temperature = j["temperature"].get<double>();
       if (j.contains("timeout_seconds")) cfg.timeout_seconds = j["timeout_seconds"].get<int>();
+      if (j.contains("active_profile")) cfg.active_profile = j["active_profile"].get<std::string>();
+
+      if (j.contains("profiles") && j["profiles"].is_array()) {
+         for (const auto& jp : j["profiles"]) {
+            if (!jp.is_object())
+               continue;
+            ProviderProfile p;
+            if (jp.contains("name")) p.name = jp["name"].get<std::string>();
+            if (jp.contains("provider")) p.provider = jp["provider"].get<std::string>();
+            if (jp.contains("api_base_url")) p.api_base_url = jp["api_base_url"].get<std::string>();
+            if (jp.contains("api_key")) p.api_key = jp["api_key"].get<std::string>();
+            if (jp.contains("model")) p.model = jp["model"].get<std::string>();
+            if (p.name.empty())
+               p.name = p.provider.empty() ? "profil" : p.provider;
+            cfg.profiles.push_back(p);
+         }
+      }
    } catch (...) {
+      cfg.profiles.clear();
    }
+
+   if (cfg.profiles.empty()) {
+      // First run or pre-profile file: seed the built-in presets and fold the
+      // flat fields into the matching one so no setting is lost.
+      cfg.profiles = Config::default_profiles();
+      const std::string name = normalize_provider(cfg.api_provider);
+      bool found = false;
+      for (ProviderProfile& p : cfg.profiles) {
+         if (normalize_provider(p.provider) == name) {
+            p.name = name;
+            p.provider = name;
+            p.api_base_url = cfg.api_base_url;
+            p.api_key = cfg.api_key;
+            p.model = cfg.model;
+            cfg.active_profile = name;
+            found = true;
+            break;
+         }
+      }
+      if (!found) {
+         ProviderProfile p;
+         p.name = name;
+         p.provider = name;
+         p.api_base_url = cfg.api_base_url;
+         p.api_key = cfg.api_key;
+         p.model = cfg.model;
+         cfg.profiles.push_back(p);
+         cfg.active_profile = name;
+      }
+   }
+
+   if (cfg.active_profile.empty() || !cfg.use_profile(cfg.active_profile))
+      cfg.use_profile(cfg.profiles.front().name);
+   cfg.api_provider = normalize_provider(cfg.api_provider);
    return cfg;
 }
 
@@ -396,18 +626,39 @@ bool Config::save(const std::string& config_path) const
    try {
       namespace fs = std::filesystem;
       fs::create_directories(fs::path(config_path).parent_path());
+      Config copy = *this;
+      copy.sync_active_profile();
+
+      nlohmann::json list = nlohmann::json::array();
+      for (const ProviderProfile& p : copy.profiles) {
+         list.push_back({ { "name", p.name },
+            { "provider", normalize_provider(p.provider.empty() ? p.name : p.provider) },
+            { "api_base_url", p.api_base_url }, { "api_key", p.api_key }, { "model", p.model } });
+      }
       nlohmann::json j = {
-         { "api_provider", api_provider },
-         { "api_key", api_key },
-         { "api_base_url", api_base_url },
-         { "model", model },
+         { "active_profile", copy.active_profile },
+         { "profiles", list },
+         // Flat fields mirror the active profile: older builds and the CLI read them.
+         { "api_provider", copy.api_provider },
+         { "api_key", copy.api_key },
+         { "api_base_url", copy.api_base_url },
+         { "model", copy.model },
          { "max_tokens", max_tokens },
          { "temperature", temperature },
          { "timeout_seconds", timeout_seconds }
       };
-      std::ofstream out(config_path);
-      out << j.dump(2);
-      return static_cast<bool>(out);
+      const fs::path target(config_path);
+      const fs::path tmppath = fs::path(config_path + ".tmp");
+      {
+         std::ofstream out(tmppath);
+         out << j.dump(2) << '\n';
+         if (!out)
+            return false;
+      }
+      fs::permissions(tmppath, fs::perms::owner_read | fs::perms::owner_write,
+         fs::perm_options::replace);
+      fs::rename(tmppath, target);
+      return true;
    } catch (...) {
       return false;
    }
@@ -421,16 +672,77 @@ std::string Config::default_config_path()
    return std::string(home) + "/.config/vpinball/iaassistant.conf";
 }
 
+std::vector<std::string> list_models(const Config& config)
+{
+   std::vector<std::string> names;
+   const auto push = [&names](const std::string& name) {
+      if (name.empty())
+         return;
+      if (std::find(names.begin(), names.end(), name) == names.end())
+         names.push_back(name);
+   };
+   const auto trim_slash = [](std::string base) {
+      while (!base.empty() && base.back() == '/')
+         base.pop_back();
+      return base;
+   };
+
+   const std::string provider = normalize_provider(config.api_provider);
+   const bool local = (provider == "local");
+
+   std::string base = trim_slash(config.api_base_url);
+   if (base.empty())
+      base = provider_default_base(provider);
+
+   if (local) {
+      // Ollama: only models pulled on this machine (+ the one currently loaded)
+      const HttpResult tags = http_get(base + "/api/tags", 3);
+      if (!tags.body.empty()) {
+         try {
+            const auto json = nlohmann::json::parse(tags.body);
+            if (json.contains("models") && json["models"].is_array())
+               for (const auto& model : json["models"])
+                  if (model.contains("name") && model["name"].is_string())
+                     push(model["name"].get<std::string>());
+         } catch (const std::exception&) {
+         }
+      }
+   } else {
+      // OpenAI-compatible endpoint of the active profile (key optional: fcc
+      // serves models without authentication, freellmapi needs one).
+      const HttpResult models = http_get(base + "/models", 4, config.api_key);
+      if (!models.body.empty()) {
+         try {
+            const auto json = nlohmann::json::parse(models.body);
+            if (json.contains("data") && json["data"].is_array())
+               for (const auto& model : json["data"])
+                  if (model.contains("id") && model["id"].is_string())
+                     push(model["id"].get<std::string>());
+         } catch (const std::exception&) {
+         }
+      }
+   }
+
+   // Friendly ids first (fcc exposes hundreds of "vendor/model" aliases), then
+   // alphabetical order, capped so the settings dropdown stays usable.
+   std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
+      const auto slash_a = std::count(a.begin(), a.end(), '/');
+      const auto slash_b = std::count(b.begin(), b.end(), '/');
+      if (slash_a != slash_b)
+         return slash_a < slash_b;
+      return a < b;
+   });
+   constexpr size_t MAX_LISTED_MODELS = 60;
+   if (names.size() > MAX_LISTED_MODELS)
+      names.resize(MAX_LISTED_MODELS);
+   return names;
+}
+
 std::unique_ptr<IClientAI> create_client(const Config& config)
 {
-   const std::string& p = config.api_provider;
-   if (p == "fcc")
-      return std::make_unique<OpenAICompatClient>(config, "fcc", "https://api.fcc.dev/v1");
-   if (p == "openai")
-      return std::make_unique<OpenAICompatClient>(config, "openai", "https://api.openai.com/v1");
-   if (p == "freellmapi" || p == "ollama")
-      return std::make_unique<OpenAICompatClient>(config, "freellmapi", "https://api.freellmapi.com/v1");
-   return std::make_unique<OpenAICompatClient>(config, "local", "http://127.0.0.1:11434");
+   const std::string p = normalize_provider(config.api_provider);
+   return std::make_unique<OpenAICompatClient>(config, p == "local" ? "local" : p,
+      provider_default_base(p));
 }
 
 } // namespace iaassistant

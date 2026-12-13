@@ -7,6 +7,9 @@ set(IA_PLUGIN_SOURCES
    plugins/iaassistant/ia_assistant.cpp
    plugins/iaassistant/ai_client.cpp
    plugins/iaassistant/table_analyzer.cpp
+   plugins/iaassistant/table_reader.cpp
+   third-party/include/pole/pole.cpp
+   third-party/include/miniz/miniz.c
 )
 
 if(BUILD_SHARED)
