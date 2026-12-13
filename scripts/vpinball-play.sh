@@ -2,8 +2,26 @@
 # Lance VPX en mode jeu avec aide + sélection de table.
 set -euo pipefail
 
+VPINBALL_BIN_ENV="${VPINBALL_BIN:-}"
 VPINBALL_BIN="${VPINBALL_BIN:-vpinball}"
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+
+# A binary shipped next to this launcher (portable archive, staged tree, ~/.local install) wins over
+# the one found in PATH: ./dist/vpinball-linux/vpinball-play must start that engine, not an older one.
+if [[ -z "${VPINBALL_BIN_ENV}" ]]; then
+   for _cand in \
+      "${SCRIPT_DIR}/VPinballX_BGFX" "${SCRIPT_DIR}/VPinballX_GL" \
+      "${SCRIPT_DIR}/../build/VPinballX_BGFX" "${SCRIPT_DIR}/../build/VPinballX_GL" \
+      "${SCRIPT_DIR}/../VPinballX_BGFX" "${SCRIPT_DIR}/../VPinballX_GL" \
+      "${SCRIPT_DIR}/vpinball"
+   do
+      if [[ -x "${_cand}" ]]; then
+         VPINBALL_BIN="${_cand}"
+         break
+      fi
+   done
+   unset _cand
+fi
 
 # Prefer Intel iGPU for Vulkan when NVIDIA proprietary is unstable (common Optimus
 # Xid 13 / VK_ERROR_DEVICE_LOST during texture upload). Override with:
@@ -34,18 +52,24 @@ fi
 # script (portable archive, staged tree) wins over the one installed system wide, so a portable
 # run never mixes its assets and help with an older system install.
 resolve_app_dir() {
-   local bin path
-   for candidate in "${SCRIPT_DIR}/vpinball" "${SCRIPT_DIR}/VPinballX_BGFX" "${SCRIPT_DIR}/VPinballX_GL"; do
-      if [[ -x "${candidate}" ]]; then
-         dirname "$(readlink -f "${candidate}")"
+   local bin path dir candidate
+   # The folder holding assets/ + plugins/ next to the engine, whatever the layout:
+   # portable archive, ~/.local install (bin/ + lib/vpinball/) or repository checkout
+   for candidate in \
+      "${SCRIPT_DIR}" "${SCRIPT_DIR}/.." "${SCRIPT_DIR}/../build" "${SCRIPT_DIR}/../lib/vpinball"
+   do
+      if [[ -d "${candidate}/assets" ]]; then
+         ( cd "${candidate}" && pwd )
          return
       fi
    done
    bin="$(command -v "${VPINBALL_BIN}" 2>/dev/null || true)"
    if [[ -n "${bin}" ]]; then
       path="$(readlink -f "${bin}")"
-      dirname "${path}"
-      return
+      if [[ -d "$(dirname "${path}")/assets" ]]; then
+         dirname "${path}"
+         return
+      fi
    fi
    if [[ -x "${SCRIPT_DIR}/../lib/vpinball/vpinball" ]]; then
       printf '%s\n' "$(cd "${SCRIPT_DIR}/../lib/vpinball" && pwd)"
@@ -55,6 +79,10 @@ resolve_app_dir() {
 }
 
 APP_DIR="$(resolve_app_dir)"
+if [[ "${VPINBALL_PRINT_PATHS:-0}" == 1 ]]; then
+   printf "binary: %s\napp:    %s\n" "${VPINBALL_BIN}" "${APP_DIR}"
+   exit 0
+fi
 TABLES_DIR="${VPINBALL_TABLES:-}"
 if [[ -z "${TABLES_DIR}" ]]; then
    for candidate in \

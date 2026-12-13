@@ -631,6 +631,11 @@ void run_analyze_async()
    }
 
    const std::string path = current_table_path();
+   // Nothing to analyse (editor opened on the blank template, table not loaded yet): stay quiet
+   if (path.empty()) {
+      g_analyze_running = false;
+      return;
+   }
    // Snapshot client config for the worker (settings reload stays on main thread)
    iaassistant::Config cfg = g_config ? *g_config : iaassistant::Config {};
    notify("IA Assistant: analyzing in background…", 4000);
