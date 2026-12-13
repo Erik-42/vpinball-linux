@@ -14,6 +14,20 @@ Les scripts VBS qui font `CreateObject("VPinMAME.Controller")` ou
 `CreateObject("PinUpPlayer.PinDisplay")` sont interceptés par ces plugins
 (`SetCOMObjectOverride`) — pas besoin de Wine pour le cas normal.
 
+## Guide PinUp System (Windows)
+
+Les données PUP (packs de vidéos, overlays, dossier `PUPVideos`) viennent de
+PinUP System, installé sous Windows en suivant le guide officiel :
+[install_guide — PinUP Virtual Pinball System](https://www.nailbuster.com/wikipinup/doku.php?id=install_guide)
+(« Installing PinUP System v1.4 » : **STEP ONE** PinUP Player, **STEP TWO**
+PinUP Popper FrontEnd, optionnel).
+
+Sous Linux, seul le lecteur **PinUP Player** a un équivalent (`plugins/pup`) :
+le guide sert à installer le pack côté Windows, puis à copier `PUPVideos` dans
+l'arborescence Linux (voir ci-dessous). Les étapes propres à Windows (mise à
+l'échelle DPI à 100 %, droits administrateur, `PinUpMenu.exe`, thèmes Popper)
+ne s'appliquent pas ici.
+
 ## Données locales (ROMs / PUPVideos)
 
 Gardez les dossiers Windows **en local uniquement** (ignorés par git). Le script

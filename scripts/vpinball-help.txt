@@ -127,3 +127,12 @@ TABLE DÉMO (exampleTable)
   (menu des applications : « Visual Pinball X Editor »)
 
 Les touches sont modifiables dans les réglages en jeu (F12).
+
+PUP / PINUP SYSTEM
+------------------
+  Les vidéos PUP viennent de PinUP System, installé sous Windows.
+  Sous Linux, seul PinUP Player est repris (plugins/pup), à partir du
+  dossier PUPVideos installé de l'autre côté.
+  Guide officiel :
+  https://www.nailbuster.com/wikipinup/doku.php?id=install_guide
+  Détails : docs/LINUX_WINDOWS_BRIDGES.md

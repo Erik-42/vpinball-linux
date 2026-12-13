@@ -30,9 +30,17 @@ if [[ "${VPINBALL_USE_NVIDIA:-0}" != "1" ]]; then
    unset _intel_icd _cand
 fi
 
-# Resolve tables + help next to the real binary when possible
+# Resolve tables + help next to the real binary when possible. A binary shipped next to this
+# script (portable archive, staged tree) wins over the one installed system wide, so a portable
+# run never mixes its assets and help with an older system install.
 resolve_app_dir() {
    local bin path
+   for candidate in "${SCRIPT_DIR}/vpinball" "${SCRIPT_DIR}/VPinballX_BGFX" "${SCRIPT_DIR}/VPinballX_GL"; do
+      if [[ -x "${candidate}" ]]; then
+         dirname "$(readlink -f "${candidate}")"
+         return
+      fi
+   done
    bin="$(command -v "${VPINBALL_BIN}" 2>/dev/null || true)"
    if [[ -n "${bin}" ]]; then
       path="$(readlink -f "${bin}")"

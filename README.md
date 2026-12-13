@@ -235,8 +235,12 @@ Windows-only packs (`PinUPSystem`, `VPinMAME` EXE/DLL, `XDMD`) are **not** in gi
 - [docs/LINUX_WINDOWS_BRIDGES.md](docs/LINUX_WINDOWS_BRIDGES.md)
 - [docs/IA_ASSISTANT_PLUGIN.md](docs/IA_ASSISTANT_PLUGIN.md)
 - Plugin IA Assistant: [plugins/iaassistant/README.md](plugins/iaassistant/README.md) · [NOTICE.md](plugins/iaassistant/NOTICE.md)
-
-Community wiki (unofficial): [dekay/vpinball-wiki](https://github.com/dekay/vpinball-wiki).
+- PinUp System / PinUP Player install guide (upstream, Windows):
+  [nailbuster.com/wikipinup — install_guide](https://www.nailbuster.com/wikipinup/doku.php?id=install_guide)
+  — used to install the PUP data (`PUPVideos`, video packs) that the Linux `pup`
+  plugin reads; the installer, `PinUpMenu.exe` and the Popper front-end are
+  Windows-only and not ported.
+- Community wiki (unofficial): [dekay/vpinball-wiki](https://github.com/dekay/vpinball-wiki).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
