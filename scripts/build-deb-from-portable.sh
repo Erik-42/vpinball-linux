@@ -4,14 +4,14 @@
 #   ./scripts/stage-linux-portable.sh
 #   ./scripts/build-deb-from-portable.sh
 # Optional:
-#   PORTABLE_DIR=dist/vpinball-linux VERSION=10.8.1-13 ./scripts/build-deb-from-portable.sh
+#   PORTABLE_DIR=dist/vpinball-linux VERSION=10.8.1-14 ./scripts/build-deb-from-portable.sh
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORTABLE_DIR="${PORTABLE_DIR:-${ROOT}/dist/vpinball-linux}"
 OUT_DIR="${OUT_DIR:-${ROOT}/dist}"
-VERSION="${VERSION:-10.8.1-13}"
+VERSION="${VERSION:-10.8.1-14}"
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
 PKG_NAME="vpinball_${VERSION}_${ARCH}"
 STAGE="${OUT_DIR}/${PKG_NAME}"

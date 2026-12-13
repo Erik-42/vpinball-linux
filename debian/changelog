@@ -1,3 +1,26 @@
+vpinball (10.8.1-14) unstable; urgency=medium
+
+  [ Erik ]
+  * Sélecteur : bouton Doublons, retrait avec confirmation (liste ou
+    suppression du disque, cette dernière à double confirmation)
+  * Sélecteur : bouton Infos enrichi des métadonnées F12 de la table
+    (nom, auteur, version, description, règles, révision, compteurs) et
+    des chemins liés (table, dossier, .ini, user/VPReg.ini, backglass,
+    pupvideos, rapport)
+  * Nouvelle option -TableInfo : mêmes informations que la page F12 plus
+    les chemins, en JSON
+  * Tables .vpt prises en charge ; tables .fpt confiées à Future Pinball
+    sous Wine (VPINBALL_FP_EXE / VPINBALL_FP_WINE)
+  * Assistant IA : fenêtre de chat, gestion des plugins, rapport de table
+  * Éditeur : interface en six langues, gestion des plugins, rapport de table
+  * Mesure : -RunFrames, -DumpMetrics et -AuditJson
+  * PinUP : installation du paquet officiel et branchement des packs au
+    plugin pup natif
+  * Correctif B2S/PinMAME : ChangedPDLeds déclaré (plus d'erreurs
+    « was referenced while it is not declared »)
+
+ -- Erik <erik@users.noreply.github.com>  Sun, 13 Dec 2026 23:41:00 +0100
+
 vpinball (10.8.1-2) unstable; urgency=medium
 
   [ Erik ]

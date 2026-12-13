@@ -5,7 +5,7 @@
 <br />
 <div align="center">
   <h1>VPinball Linux</h1>
-  <h4>Version 10.8.1-13</h4>
+  <h4>Version 10.8.1-14</h4>
   <a href="https://github.com/Erik-42">
     <img src="assets/img/logo/vpinball-linux-logo.png" alt="VPinball Linux" width="280">
   </a>
@@ -83,7 +83,7 @@ sudo dpkg -i dist/vpinball_*_amd64.deb && sudo apt-get install -f
 VARIANT=play ./scripts/build-appimage.sh
 VARIANT=editor ./scripts/build-appimage.sh
 chmod +x dist/VPinballX-*.AppImage
-./dist/VPinballX-10.8.1-13-x86_64.AppImage
+./dist/VPinballX-10.8.1-14-x86_64.AppImage
 ```
 
 ### Run
