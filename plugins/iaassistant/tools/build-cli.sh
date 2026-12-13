@@ -18,6 +18,9 @@ trap 'rm -rf "${TMPDIR_CLI}"' EXIT
   -I"${ROOT}/plugins/iaassistant" \
   "${HERE}/iaassistant_cli.cpp" \
   "${ROOT}/plugins/iaassistant/ai_client.cpp" \
+  "${ROOT}/plugins/iaassistant/http_util.cpp" \
+  "${ROOT}/plugins/iaassistant/local_discovery.cpp" \
+  "${ROOT}/plugins/iaassistant/report.cpp" \
   "${ROOT}/plugins/iaassistant/table_analyzer.cpp" \
   "${ROOT}/plugins/iaassistant/table_reader.cpp" \
   "${ROOT}/third-party/include/pole/pole.cpp" \

@@ -46,7 +46,9 @@ float NotificationOverlay::RenderNotification(int index, float posY) const {
    const ImFontBaked *const fontBaked = ImGui::GetFontBaked();
 
    constexpr float padding = 50.f;
-   const float maxWidth = ImGui::GetIO().DisplaySize.x - padding;
+   // Notifications are a side column: right edge, at most 38% of the screen, so
+   // the centre of the playfield stays visible.
+   const float maxWidth = ImGui::GetIO().DisplaySize.x * 0.38f;
 
    vector<string> lines;
    ImVec2 text_size(0, 0);
@@ -91,13 +93,14 @@ float NotificationOverlay::RenderNotification(int index, float posY) const {
    constexpr ImGuiWindowFlags window_flags
       = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
    ImGui::SetNextWindowBgAlpha(0.666f);
-   ImGui::SetNextWindowPos(ImVec2((ImGui::GetIO().DisplaySize.x - text_size.x) / 2, posY));
+   ImGui::SetNextWindowPos(
+      ImVec2(ImGui::GetIO().DisplaySize.x - text_size.x - padding / 2.f, posY));
    ImGui::SetNextWindowSize(text_size);
    ImGui::Begin(("Notification" + std::to_string(index)).c_str(), nullptr, window_flags);
    for (const string &lline : lines)
    {
       const ImVec2 lineSize = font->CalcTextSizeA(fontBaked->Size, FLT_MAX, 0.0f, lline.c_str());
-      ImGui::SetCursorPosX((text_size.x - lineSize.x) / 2);
+      ImGui::SetCursorPosX(padding / 4.f);
       ImGui::TextUnformatted(lline.c_str());
    }
    ImGui::End();

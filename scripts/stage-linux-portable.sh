@@ -102,6 +102,8 @@ if [[ -d "${DOCS_SRC}" ]]; then
 fi
 cp "${ROOT}/scripts/vpinball-help.txt" "${OUT_DIR}/docs/vpinball-help.txt"
 install -Dm755 "${ROOT}/scripts/vpinball-play.sh" "${OUT_DIR}/vpinball-play"
+install -Dm755 "${ROOT}/scripts/vpinball-picker.py" "${OUT_DIR}/vpinball-picker.py"
+install -Dm755 "${ROOT}/scripts/vpinball-help.py" "${OUT_DIR}/vpinball-help.py"
 
 # Plugins next to the binary ($ORIGIN/plugins) — required by SS / VPM tables
 # Windows-only trees (PinUPSystem, VPinMAME EXE/DLL, XDMD) are skipped (no plugin-*.so).

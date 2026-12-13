@@ -28,13 +28,7 @@ std::string shell_quote(const std::string& s)
    return out;
 }
 
-struct HttpResult {
-   std::string body;
-   std::string error;
-   int curl_exit = 0;
-};
-
-HttpResult http_get(const std::string& url, int timeout_seconds, const std::string& api_key = {})
+HttpResult http_get(const std::string& url, int timeout_seconds, const std::string& api_key)
 {
    namespace fs = std::filesystem;
    HttpResult out;

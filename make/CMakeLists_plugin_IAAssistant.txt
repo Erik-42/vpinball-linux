@@ -6,6 +6,9 @@ set(CMAKE_C_STANDARD 99)
 set(IA_PLUGIN_SOURCES
    plugins/iaassistant/ia_assistant.cpp
    plugins/iaassistant/ai_client.cpp
+   plugins/iaassistant/http_util.cpp
+   plugins/iaassistant/local_discovery.cpp
+   plugins/iaassistant/report.cpp
    plugins/iaassistant/table_analyzer.cpp
    plugins/iaassistant/table_reader.cpp
    third-party/include/pole/pole.cpp

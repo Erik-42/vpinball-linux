@@ -15,6 +15,8 @@
 //   IA_PROFILE, IA_PROVIDER, IA_MODEL, IA_BASE_URL, IA_API_KEY
 
 #include "../common.h"
+#include "../local_discovery.h"
+#include "../report.h"
 
 #include <cstdlib>
 #include <iostream>
@@ -109,7 +111,8 @@ static void usage(const char* argv0)
       << "  " << argv0 << " analyze <table.vpx|table.vpz|pack-dir>\n"
       << "  " << argv0 << " dump    <table.vpx|table.vpz|pack-dir>\n"
       << "  " << argv0 << " prompt  <table.vpx|table.vpz|pack-dir>   (prompt sans appel modèle)\n"
-      << "  " << argv0 << " models                                (modèles détectés)\n"
+      << "  " << argv0 << " models                                (modèles détectés + serveur d'origine)\n"
+      << "  " << argv0 << " discover                              (serveurs IA locaux détectés)\n"
       << "  " << argv0 << " profiles                              (profils configurés)\n"
       << "  " << argv0 << " ask <prompt...>\n"
       << "  " << argv0 << " suggest <table.vpx|table.vpz|pack-dir>\n"
@@ -152,18 +155,27 @@ int main(int argc, char** argv)
       return 0;
    }
 
-   if (cmd == "models") {
-      const auto models = iaassistant::list_models(cfg);
+   if (cmd == "models" || cmd == "discover") {
+      const auto sources = iaassistant::discover_models(cfg);
+      std::map<std::string, int> per_endpoint;
+      for (const auto& src : sources)
+         ++per_endpoint[src.endpoint];
       std::cout << "profil=" << cfg.active_profile << " provider=" << cfg.api_provider << " base="
                 << (cfg.api_base_url.empty() ? iaassistant::provider_default_base(cfg.api_provider) : cfg.api_base_url)
                 << "\n";
-      if (models.empty()) {
-         std::cout << "aucun modèle détecté (Ollama démarré ?)\n";
+      for (const auto& [endpoint, count] : per_endpoint)
+         std::cout << "  serveur " << endpoint << " -> " << count << " modèle(s)\n";
+      if (sources.empty()) {
+         std::cout << "aucun modèle détecté (Ollama/server OpenAI-compatible démarré ?)\n";
          return 1;
       }
-      std::cout << models.size() << " modèle(s):\n";
-      for (const auto& name : models)
-         std::cout << "  - " << name << (name == cfg.model ? "  (actuel)" : "") << "\n";
+      std::cout << sources.size() << " modèle(s):\n";
+      for (const auto& src : sources) {
+         std::cout << "  - " << src.model;
+         if (src.model == cfg.model)
+            std::cout << "  (actuel)";
+         std::cout << "  [" << src.provider << " " << src.base_url << "]\n";
+      }
       return 0;
    }
 
@@ -195,6 +207,8 @@ int main(int argc, char** argv)
          std::cerr << "error: " << result.error_message << "\n";
          return 1;
       }
+      if (!result.model.empty() && result.model != cfg.model)
+         std::cout << "modele résolu: " << result.model << "\n";
       std::cout << result.response << "\n";
       return 0;
    }
@@ -221,6 +235,10 @@ int main(int argc, char** argv)
          return 1;
       }
       std::cout << result.response << "\n";
+      const std::string report
+         = iaassistant::write_table_report(argv[2], analysis, client->provider_name(), result);
+      if (!report.empty())
+         std::cout << "\nrapport: " << report << "\n";
       return 0;
    }
 

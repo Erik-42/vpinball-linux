@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PORTABLE_DIR="${PORTABLE_DIR:-${ROOT}/dist/vpinball-linux}"
 OUT_DIR="${OUT_DIR:-${ROOT}/dist}"
-VERSION="${VERSION:-10.8.1-2}"
+VERSION="${VERSION:-10.8.1-3}"
 VARIANT="${VARIANT:-play}"
 ARCH="$(uname -m)"
 case "${ARCH}" in
@@ -106,6 +106,8 @@ elif [[ -d "${ROOT}/music" ]]; then
 fi
 install -Dm644 "${ROOT}/scripts/vpinball-help.txt" "${APPDIR}/usr/lib/vpinball/docs/vpinball-help.txt"
 install -Dm755 "${ROOT}/scripts/vpinball-play.sh" "${APPDIR}/usr/bin/vpinball-play"
+install -Dm755 "${ROOT}/scripts/vpinball-picker.py" "${APPDIR}/usr/bin/vpinball-picker.py"
+install -Dm755 "${ROOT}/scripts/vpinball-help.py" "${APPDIR}/usr/bin/vpinball-help.py"
 
 cat > "${APPDIR}/usr/bin/vpinball" <<'EOF'
 #!/bin/sh

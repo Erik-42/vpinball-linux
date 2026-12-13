@@ -3,16 +3,26 @@ Visual Pinball X — Aide rapide
 
 CHOISIR UNE TABLE
 -----------------
-1. Une fenêtre liste les tables fournies avec VPX.
-2. Sélectionnez une table puis validez.
-3. Ou choisissez « Autre fichier… » pour ouvrir une table
-   .vpx / .vpz depuis votre disque.
-4. Les tables ouvertes ainsi (★) sont mémorisées et réapparaissent
-   en tête de la liste aux lancements suivants.
-5. « Autre fichier… » se rouvre dans le dernier dossier utilisé.
+1. Une fenêtre liste les tables connues : fournies avec VPX, récentes
+   et celles des dossiers ajoutés.
+2. Le champ de recherche, à côté de « Tables », filtre la liste au fil
+   de la frappe (accents ignorés).
+3. Sélectionnez une table puis « Jouer » (ou double-clic / Entrée).
+4. « Autres fichiers » ouvre un .vpx / .vpz hors de la liste ; le
+   sélecteur se rouvre dans le dernier dossier utilisé.
+5. « Dossier… » ajoute toutes les tables d'un dossier (récursif, cache/
+   ignoré) ; les nouvelles tables de ce dossier apparaissent ensuite.
+6. « Favori » (ou un clic sur l'étoile) marque la table sélectionnée ;
+   les favorites passent en tête et le filtre « ★ Favoris » ne montre
+   qu'elles.
+7. « Retirer » (ou la touche Suppr) enlève la table sélectionnée de la
+   liste pour les prochains lancements ; elle revient si vous la
+   rouvrez par « Autres fichiers ».
+8. « Quitter » ou Échap ferme la liste sans rien lancer.
 
 Astuce : placez vos tables dans un dossier dédié, par exemple :
   ~/Documents/VPinball/Tables/
+puis ajoutez-le avec « Dossier… ».
 
 TOUCHES PAR DÉFAUT — JEU
 ------------------------
@@ -73,7 +83,8 @@ TABLE DÉMO (exampleTable)
 
 ÉDITEUR
 -------
-  Lancez « Visual Pinball X Editor » ou :
+  Bouton « Éditeur » en bas de cette fenêtre, ou :
   vpinball -LiveEdit
+  (menu des applications : « Visual Pinball X Editor »)
 
 Les touches sont modifiables dans les réglages en jeu (F12).

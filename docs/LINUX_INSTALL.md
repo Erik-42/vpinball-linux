@@ -102,7 +102,7 @@ sudo apt-get install -f
 ## Lancer
 
 ```bash
-vpinball-play                 # aide + choix de table (tables fournies + ★ vos tables)
+vpinball-play                 # aide + choix de table
 vpinball -LiveEdit
 vpinball -Play /chemin/vers/table.vpx
 ```
@@ -110,18 +110,35 @@ vpinball -Play /chemin/vers/table.vpx
 Les tables embarquées sont dans `/usr/lib/vpinball/tables/` (`.deb`)
 ou `…/usr/lib/vpinball/tables/` (AppImage).
 
-Le sélecteur de `vpinball-play` mémorise les tables ouvertes via
-« Autre fichier… » : elles réapparaissent en tête de liste, marquées ★.
-La liste est dans `~/.local/share/VPinballX/recent-tables.txt` (supprimer
-une ligne retire la table du sélecteur). Le dialogue de fichiers se rouvre
-dans le dernier dossier utilisé.
+Le sélecteur de `vpinball-play` propose un champ de recherche à côté de
+« Tables », une colonne ★ pour les favorites, le filtre « ★ Favoris » et les
+boutons Quitter / Dossier… / Favori / Retirer / Autres fichiers / Jouer.
+
+- Les tables ouvertes via « Autres fichiers » réapparaissent en tête de liste
+  (`recent-tables.txt`, supprimer une ligne retire la table).
+- Les favorites (clic sur ★ ou bouton « Favori ») passent en tête et sont
+  stockées dans `favorite-tables.txt`.
+- « Dossier… » ajoute toutes les tables d'un dossier (récursif, `cache/`
+  ignoré) et mémorise le dossier dans `table-folders.txt` : les nouvelles
+  tables qu'il contient apparaissent ensuite.
+- « Retirer » (ou la touche Suppr) enlève la table sélectionnée de la liste ;
+  son chemin est ajouté à `hidden-tables.txt` et la table revient si vous la
+  rouvrez par « Autres fichiers ».
+- Le dialogue de fichiers se rouvre dans le dernier dossier utilisé.
+
+La fenêtre d'aide affichée au lancement a trois boutons en bas : Continuer,
+Éditeur (`vpinball -LiveEdit`) et Quitter (`scripts/vpinball-help.py`, repli
+`zenity` / `yad`). `vpinball-play --help` imprime le texte dans le terminal.
 
 ## Chemins utilisateur
 
 | Chemin | Rôle |
 |--------|------|
 | `~/.local/share/VPinballX/` | Préférences |
-| `~/.local/share/VPinballX/recent-tables.txt` | Tables ★ du sélecteur (`vpinball-play`) |
+| `~/.local/share/VPinballX/recent-tables.txt` | Tables récentes du sélecteur (`vpinball-play`) |
+| `~/.local/share/VPinballX/favorite-tables.txt` | Tables favorites (★) du sélecteur |
+| `~/.local/share/VPinballX/table-folders.txt` | Dossiers de tables ajoutés via « Dossier… » |
+| `~/.local/share/VPinballX/hidden-tables.txt` | Tables retirées de la liste (« Retirer ») |
 | `~/.local/share/VPinballX/last-table-dir.txt` | Dernier dossier ouvert par le sélecteur |
 | Dossier Documents | Tables (par défaut) |
 | `/usr/lib/vpinball/` ou `/usr/local/lib/vpinball/` | Installation lecture seule |

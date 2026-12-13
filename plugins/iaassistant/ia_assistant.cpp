@@ -3,6 +3,10 @@
 
 #include "ia_assistant.h"
 
+#include "http_util.h"
+#include "local_discovery.h"
+#include "report.h"
+
 #include "plugins/MsgPlugin.h"
 #include "plugins/VPXPlugin.h"
 #include "plugins/LoggingPlugin.h"
@@ -10,7 +14,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
 #include <memory>
+#include <algorithm>
+#include <set>
 #include <string>
 #include <thread>
 #include <vector>
@@ -42,12 +53,43 @@ static std::vector<std::string> g_profileNames;
 static std::vector<const char*> g_profileValues;
 static std::string g_activeProfileName = "local";
 
+// Filled at plugin load from local_discovery: every model reachable on this
+// machine, aligned with the "Modèles détectés" dropdown.
+static std::vector<std::string> g_modelNames;
+static std::vector<iaassistant::ModelSource> g_modelSources;
+
 MSGPI_STRING_VAL_SETTING(providerProp, "Provider", "AI Provider",
    "local | freellmapi | fcc (free-claude-code) | openai", true, "local", 64);
 MSGPI_STRING_VAL_SETTING(apiBaseProp, "ApiBaseUrl", "API Base URL",
    "Empty = provider default (Ollama http://127.0.0.1:11434)", true, "", 512);
-MSGPI_STRING_VAL_SETTING(apiKeyProp, "ApiKey", "API Key",
-   "Optional for local Ollama", true, "", 512);
+// API key with a connection check: setting a key tests the endpoint in the
+// background and refreshes the model list when the provider answers.
+static char g_apiKeyValue[512] = "";
+static std::atomic<bool> g_keyTestRunning { false };
+static void test_connection_async();
+
+static const char* apiKey_Get()
+{
+   return g_apiKeyValue;
+}
+
+static void apiKey_Set(const char* value)
+{
+   const std::string next = value ? value : "";
+   if (next == g_apiKeyValue)
+      return;
+   snprintf(g_apiKeyValue, sizeof(g_apiKeyValue), "%s", next.c_str());
+   if (next.empty())
+      return;
+   test_connection_async();
+}
+
+static MsgSettingDef apiKeyProp { .propId = "ApiKey",
+   .name = "API Key",
+   .description = "Cle du fournisseur, testee automatiquement des la saisie (puis modèles rafraichis)",
+   .isUserEditable = 1,
+   .type = MSGPI_SETTING_TYPE_STRING,
+   .stringDef = { "", &apiKey_Get, &apiKey_Set } };
 MSGPI_STRING_VAL_SETTING(modelProp, "Model", "Model name",
    "e.g. llama3.1:latest", true, "llama3.1:latest", 128);
 MSGPI_BOOL_VAL_SETTING(autoAnalyzeProp, "AutoAnalyze", "Analyze table on game start",
@@ -61,6 +103,20 @@ static int profileChoice_Get()
    return 0;
 }
 
+// Push the edited fields into the active profile before switching away, so a
+// value typed just before the change is not lost.
+static void store_fields_into(iaassistant::Config& cfg)
+{
+   if (providerProp_Get() && *providerProp_Get())
+      cfg.api_provider = iaassistant::normalize_provider(providerProp_Get());
+   if (apiBaseProp_Get())
+      cfg.api_base_url = apiBaseProp_Get();
+   if (apiKey_Get())
+      cfg.api_key = apiKey_Get();
+   if (modelProp_Get() && *modelProp_Get())
+      cfg.model = modelProp_Get();
+}
+
 static void profileChoice_Set(const int value)
 {
    if (value < 0 || static_cast<size_t>(value) >= g_profileNames.size())
@@ -71,13 +127,15 @@ static void profileChoice_Set(const int value)
    iaassistant::Config cfg = iaassistant::Config::load(iaassistant::Config::default_config_path());
    if (name == cfg.active_profile)
       return;
+   store_fields_into(cfg);
+   cfg.sync_active_profile();
    if (!cfg.use_profile(name)) {
       LPI_LOGI_CPP("IA Assistant: profil inconnu " + name);
       return;
    }
    providerProp_Set(cfg.api_provider.c_str());
    apiBaseProp_Set(cfg.api_base_url.c_str());
-   apiKeyProp_Set(cfg.api_key.c_str());
+   apiKey_Set(cfg.api_key.c_str());
    modelProp_Set(cfg.model.c_str());
    g_activeProfileName = name;
    cfg.save(iaassistant::Config::default_config_path());
@@ -89,41 +147,263 @@ static void profileChoice_Set(const int value)
       + (cfg.api_base_url.empty() ? "endpoint par defaut" : cfg.api_base_url) + ")");
 }
 
-static MsgSettingDef makeProfileChoiceSetting()
+struct ChoiceData {
+   std::vector<std::string> labels;
+   std::vector<const char*> values;
+};
+
+static std::vector<std::unique_ptr<ChoiceData>> g_choiceData;
+static std::vector<std::unique_ptr<MsgSettingDef>> g_choiceDefs;
+static bool g_profileChoiceSuppress = false;
+static bool g_modelChoiceSuppress = false;
+
+static ChoiceData* newChoiceData()
 {
-   g_profileValues.clear();
-   for (const std::string& name : g_profileNames)
-      g_profileValues.push_back(name.c_str());
-   if (g_profileValues.empty())
-      g_profileValues.push_back("local");
-   MsgSettingDef def {
-      .propId = "Profil",
+   g_choiceData.push_back(std::make_unique<ChoiceData>());
+   return g_choiceData.back().get();
+}
+
+static MsgSettingDef* retainDef(MsgSettingDef def)
+{
+   g_choiceDefs.push_back(std::make_unique<MsgSettingDef>(def));
+   return g_choiceDefs.back().get();
+}
+
+static MsgSettingDef* buildProfileChoiceSetting()
+{
+   ChoiceData* data = newChoiceData();
+   data->labels = g_profileNames;
+   if (data->labels.empty())
+      data->labels.push_back("local");
+   for (const std::string& label : data->labels)
+      data->values.push_back(label.c_str());
+   return retainDef(MsgSettingDef { .propId = "Profil",
       .name = "Profil",
       .description = "Configuration active : chaque profil garde son fournisseur, son URL, sa cle et son modele",
       .isUserEditable = 1,
       .type = MSGPI_SETTING_TYPE_INT,
-      .intDef = { 0, static_cast<int>(g_profileValues.size()) - 1, profileChoice_Get(), g_profileValues.data(),
-         &profileChoice_Get, &profileChoice_Set }
+      .intDef = { 0, static_cast<int>(data->values.size()) - 1, profileChoice_Get(), data->values.data(),
+         &profileChoice_Get, &profileChoice_Set } });
+}
+
+// Provider dropdown: local servers found on this machine, hosted providers,
+// and "custom" to keep a hand-typed id. Selecting one also sets its default
+// API base URL when the field was empty or pointed at the previous default.
+static std::vector<std::string> g_providerIds;
+static std::vector<std::string> g_providerValues;
+static std::string g_confProvider = "local";
+static bool g_providerChoiceLoaded = false;
+
+static void load_providers_for_settings(const iaassistant::Config& cfg)
+{
+   g_providerIds = iaassistant::known_providers();
+   const auto add = [](const std::string& id) {
+      if (id.empty() || id == "auto" || id == "custom")
+         return;
+      if (std::find(g_providerIds.begin(), g_providerIds.end(), id) == g_providerIds.end())
+         g_providerIds.push_back(id);
+   };
+   for (const iaassistant::ModelSource& src : g_modelSources)
+      add(iaassistant::normalize_provider(src.provider));
+   for (const iaassistant::ProviderProfile& p : cfg.profiles)
+      add(iaassistant::normalize_provider(p.provider));
+   g_providerIds.push_back("custom");
+
+   g_providerValues.clear();
+   for (const std::string& id : g_providerIds) {
+      if (id == "custom") {
+         g_providerValues.push_back("custom — champ Provider");
+         continue;
+      }
+      const std::string base = iaassistant::provider_default_base(id);
+      g_providerValues.push_back(base.empty() ? id : id + " — " + base);
+   }
+   g_confProvider = iaassistant::normalize_provider(cfg.api_provider);
+}
+
+static int providerChoice_Get()
+{
+   const std::string current = g_providerChoiceLoaded
+      ? iaassistant::normalize_provider(providerProp_Get() ? providerProp_Get() : "")
+      : g_confProvider;
+   for (size_t i = 0; i < g_providerIds.size(); ++i)
+      if (g_providerIds[i] == current)
+         return static_cast<int>(i);
+   return static_cast<int>(g_providerIds.size()) - 1; // custom
+}
+
+static void providerChoice_Set(const int value)
+{
+   if (value < 0 || static_cast<size_t>(value) >= g_providerIds.size())
+      return;
+   const std::string id = g_providerIds[static_cast<size_t>(value)];
+   if (id == "custom")
+      return;
+
+   const std::string config_path = iaassistant::Config::default_config_path();
+   iaassistant::Config cfg = iaassistant::Config::load(config_path);
+   if (!g_providerChoiceLoaded) {
+      g_providerChoiceLoaded = true;
+      // Registration push: the host sends the value stored last time.
+      if (id == iaassistant::normalize_provider(cfg.api_provider))
+         return;
+   }
+   if (id == iaassistant::normalize_provider(cfg.api_provider))
+      return;
+
+   store_fields_into(cfg);
+   const std::string old_provider = cfg.api_provider;
+   const std::string old_base = cfg.api_base_url;
+   cfg.sync_active_profile();
+
+   // Reuse the profile that already holds this provider; otherwise retarget the
+   // active one so the user can type the key/URL of the new service.
+   const iaassistant::ProviderProfile* match = nullptr;
+   for (const iaassistant::ProviderProfile& p : cfg.profiles)
+      if (iaassistant::normalize_provider(p.provider) == id) {
+         match = &p;
+         break;
+      }
+   if (match != nullptr) {
+      cfg.use_profile(match->name);
+      g_activeProfileName = cfg.active_profile;
+   } else {
+      cfg.api_provider = id;
+      if (old_base.empty() || old_base == iaassistant::provider_default_base(old_provider))
+         cfg.api_base_url = iaassistant::provider_default_base(id);
+      // A default profile is named after its provider: rename it so the
+      // "Profil" list keeps matching what it points at.
+      if (cfg.active_profile == old_provider && old_provider != id) {
+         bool name_free = true;
+         for (const iaassistant::ProviderProfile& p : cfg.profiles)
+            if (p.name == id)
+               name_free = false;
+         if (name_free) {
+            for (iaassistant::ProviderProfile& p : cfg.profiles)
+               if (p.name == cfg.active_profile) {
+                  p.name = id;
+                  break;
+               }
+            cfg.active_profile = id;
+            g_activeProfileName = id;
+            g_profileNames.clear();
+            for (const iaassistant::ProviderProfile& p : cfg.profiles)
+               g_profileNames.push_back(p.name);
+            if (msgApi) {
+               g_profileChoiceSuppress = true;
+               msgApi->RegisterSetting(endpointId, buildProfileChoiceSetting());
+               g_profileChoiceSuppress = false;
+            }
+         }
+      }
+      cfg.sync_active_profile();
+   }
+   cfg.save(config_path);
+
+   providerProp_Set(cfg.api_provider.c_str());
+   apiBaseProp_Set(cfg.api_base_url.c_str());
+   apiKey_Set(cfg.api_key.c_str());
+   modelProp_Set(cfg.model.c_str());
+   reload_client_from_settings();
+   notify("IA Assistant: fournisseur " + id + " ("
+         + (cfg.api_base_url.empty() ? std::string("URL a renseigner") : cfg.api_base_url)
+         + ") — renseignez la cle si le service en demande",
+      7000);
+}
+
+static MsgSettingDef makeProviderChoiceSetting()
+{
+   std::vector<const char*> values;
+   values.reserve(g_providerValues.size());
+   for (const std::string& label : g_providerValues)
+      values.push_back(label.c_str());
+   static std::vector<const char*> stored;
+   stored = values;
+   MsgSettingDef def {
+      .propId = "ProviderChoice",
+      .name = "Fournisseur",
+      .description = "Choisir un fournisseur (serveurs locaux detectes + services heberges) ; custom pour saisir un id",
+      .isUserEditable = 1,
+      .type = MSGPI_SETTING_TYPE_INT,
+      .intDef = { 0, static_cast<int>(stored.size()) - 1, providerChoice_Get(), stored.data(),
+         &providerChoice_Get, &providerChoice_Set }
    };
    return def;
 }
 
-// Models found on this machine (Ollama) and on the configured remote provider.
-// The enum below is read by the host as a dropdown; picking an entry fills the
-// "Model" string, which stays the single source of truth (custom names allowed).
-static std::vector<std::string> g_modelNames;
-static std::vector<const char*> g_modelValues;
+// Models found on this machine (Ollama and every OpenAI-compatible server
+// detected) plus the configured providers. Picking an entry fills "Model" and
+// also sets the provider and API base URL of the server that serves it.
+// Index 0 = custom value, index 1 = "auto" (server picks), then the models.
 static int g_modelChoice = 0;
 static bool g_modelChoiceLoaded = false;
 
 static int modelChoice_Get()
 {
    const char* current = modelProp_Get();
-   if (current != nullptr)
-      for (size_t i = 0; i < g_modelNames.size(); ++i)
-         if (g_modelNames[i] == current)
-            return static_cast<int>(i) + 1;
+   if (current != nullptr) {
+      const std::string model = current;
+      if (model == "auto")
+         return 1;
+      for (size_t i = 2; i < g_modelSources.size(); ++i)
+         if (g_modelSources[i].model == model)
+            return static_cast<int>(i);
+   }
    return 0;
+}
+
+// Point the active profile at the server that owns this model, creating a
+// profile for that provider when none exists yet.
+static void apply_model_source(const iaassistant::ModelSource& src)
+{
+   if (src.model == "auto") {
+      modelProp_Set("auto");
+      reload_client_from_settings();
+      notify("IA Assistant: modele auto (le serveur choisit)", 5000);
+      return;
+   }
+   const std::string config_path = iaassistant::Config::default_config_path();
+   iaassistant::Config cfg = iaassistant::Config::load(config_path);
+   const std::string provider = iaassistant::normalize_provider(src.provider);
+
+   const iaassistant::ProviderProfile* match = nullptr;
+   for (const iaassistant::ProviderProfile& p : cfg.profiles)
+      if (iaassistant::normalize_provider(p.provider) == provider
+         && (p.api_base_url.empty() ? iaassistant::provider_default_base(p.provider) : p.api_base_url)
+            == src.base_url) {
+         match = &p;
+         break;
+      }
+   if (match == nullptr)
+      for (const iaassistant::ProviderProfile& p : cfg.profiles)
+         if (iaassistant::normalize_provider(p.provider) == provider) {
+            match = &p;
+            break;
+         }
+
+   if (match != nullptr && match->name != cfg.active_profile) {
+      cfg.use_profile(match->name);
+      g_activeProfileName = cfg.active_profile;
+   } else if (match == nullptr) {
+      iaassistant::ProviderProfile created;
+      created.name = provider;
+      created.provider = provider;
+      cfg.profiles.push_back(created);
+      cfg.active_profile = created.name;
+      g_activeProfileName = created.name;
+   }
+   cfg.active_profile = g_activeProfileName;
+   cfg.api_provider = provider;
+   cfg.api_base_url = src.base_url;
+   cfg.model = src.model;
+   cfg.sync_active_profile();
+   cfg.save(config_path);
+
+   providerProp_Set(provider.c_str());
+   apiBaseProp_Set(src.base_url.c_str());
+   modelProp_Set(src.model.c_str());
+   reload_client_from_settings();
+   notify("IA Assistant: " + src.model + " via " + src.endpoint, 6000);
 }
 
 static void modelChoice_Set(const int value)
@@ -137,27 +417,28 @@ static void modelChoice_Set(const int value)
    if (value == g_modelChoice)
       return;
    g_modelChoice = value;
-   if (value > 0 && static_cast<size_t>(value) <= g_modelNames.size())
-      modelProp_Set(g_modelNames[static_cast<size_t>(value) - 1].c_str());
+   if (value <= 0 || static_cast<size_t>(value) >= g_modelSources.size())
+      return;
+   apply_model_source(g_modelSources[static_cast<size_t>(value)]);
 }
 
-static MsgSettingDef makeModelChoiceSetting()
+static MsgSettingDef* buildModelChoiceSetting()
 {
-   g_modelValues.clear();
-   g_modelValues.push_back("Custom (champ Model)");
+   ChoiceData* data = newChoiceData();
+   data->labels.push_back("Custom (champ Model)");
+   data->labels.push_back("Auto (le serveur choisit)");
    for (const std::string& name : g_modelNames)
-      g_modelValues.push_back(name.c_str());
-   MsgSettingDef def {
-      .propId = "Models",
+      data->labels.push_back(name);
+   for (const std::string& label : data->labels)
+      data->values.push_back(label.c_str());
+   return retainDef(MsgSettingDef { .propId = "Models",
       .name = "Modèles détectés",
-      .description = "Modèles disponibles sur cet ordinateur : choisir une entrée remplit le champ Model",
+      .description = "Modèles disponibles sur cet ordinateur (le serveur est affiché) ; « Auto » laisse le plugin choisir",
       .isUserEditable = 1,
       .type = MSGPI_SETTING_TYPE_INT,
       // Default = index of the model currently in use, so the dropdown shows it
-      .intDef = { 0, static_cast<int>(g_modelValues.size()) - 1, modelChoice_Get(), g_modelValues.data(),
-         &modelChoice_Get, &modelChoice_Set }
-   };
-   return def;
+      .intDef = { 0, static_cast<int>(data->values.size()) - 1, modelChoice_Get(), data->values.data(),
+         &modelChoice_Get, &modelChoice_Set } });
 }
 
 void load_profiles_for_settings(const iaassistant::Config& cfg)
@@ -184,7 +465,7 @@ void reload_client_from_settings()
    // pushing them over a non-local profile would reset it silently.
    const std::string provider = providerProp_Get() ? providerProp_Get() : "";
    const std::string base = apiBaseProp_Get() ? apiBaseProp_Get() : "";
-   const std::string key = apiKeyProp_Get() ? apiKeyProp_Get() : "";
+   const std::string key = apiKey_Get() ? apiKey_Get() : "";
    const std::string model = modelProp_Get() ? modelProp_Get() : "";
    const bool host_store_empty = provider == providerProp.stringDef.defVal && base.empty() && key.empty()
       && model == modelProp.stringDef.defVal;
@@ -192,7 +473,7 @@ void reload_client_from_settings()
       // Re-seed the settings from the profile so the UI shows the real values.
       providerProp_Set(cfg.api_provider.c_str());
       apiBaseProp_Set(cfg.api_base_url.c_str());
-      apiKeyProp_Set(cfg.api_key.c_str());
+      apiKey_Set(cfg.api_key.c_str());
       modelProp_Set(cfg.model.c_str());
    } else {
       // 2. Otherwise the edited fields win.
@@ -216,6 +497,110 @@ void reload_client_from_settings()
    g_config = std::make_unique<iaassistant::Config>(cfg);
    g_client = iaassistant::create_client(*g_config);
    cfg.save(config_path);
+}
+
+static std::string effective_base(const iaassistant::Config& cfg)
+{
+   return cfg.api_base_url.empty() ? iaassistant::provider_default_base(cfg.api_provider) : cfg.api_base_url;
+}
+
+// Rebuilds "Modèles détectés" from what the providers currently expose and
+// re-registers it: the host copies the list when the setting is registered.
+static void refresh_models_and_register()
+{
+   iaassistant::Config cfg = iaassistant::Config::load(iaassistant::Config::default_config_path());
+   store_fields_into(cfg);
+   g_modelSources.clear();
+   g_modelSources.push_back({ "", "", "", "custom", "custom" });
+   g_modelSources.push_back({ "auto", "", "", "auto", "auto" });
+   g_modelNames.clear();
+   for (const iaassistant::ModelSource& src : iaassistant::discover_models(cfg)) {
+      g_modelSources.push_back(src);
+      g_modelNames.push_back(src.model + " — " + src.short_endpoint);
+   }
+   if (msgApi) {
+      g_modelChoiceSuppress = true;
+      msgApi->RegisterSetting(endpointId, buildModelChoiceSetting());
+      g_modelChoiceSuppress = false;
+   }
+   LPI_LOGI_CPP("IA Assistant: liste des modèles rafraichie (" + std::to_string(g_modelNames.size())
+      + " modele(s))");
+}
+
+static void on_key_validated(void*)
+{
+   if (!g_alive.load())
+      return;
+   refresh_models_and_register();
+   notify("IA Assistant: cle validee — " + std::to_string(g_modelNames.size())
+         + " modele(s) detecte(s), liste mise a jour",
+      9000);
+}
+
+// Called when the API key field changes: test the endpoint, then refresh the
+// model list so the dropdown shows what this provider really offers.
+void test_connection_async()
+{
+   if (!g_alive.load() || g_keyTestRunning.exchange(true))
+      return;
+
+   // Persist the key first so discovery probes the provider with it.
+   {
+      iaassistant::Config cfg = iaassistant::Config::load(iaassistant::Config::default_config_path());
+      store_fields_into(cfg);
+      cfg.sync_active_profile();
+      cfg.save(iaassistant::Config::default_config_path());
+      g_config = std::make_unique<iaassistant::Config>(cfg);
+      g_client = iaassistant::create_client(*g_config);
+   }
+   const iaassistant::Config cfg = *g_config;
+   std::thread([cfg]() {
+      struct Guard {
+         ~Guard() { g_keyTestRunning = false; }
+      } guard;
+
+      const std::string provider = iaassistant::normalize_provider(cfg.api_provider);
+      const std::string base = effective_base(cfg);
+      if (base.empty()) {
+         if (g_alive.load())
+            notify("IA Assistant: test impossible, API Base URL vide", 8000);
+         return;
+      }
+      const bool local = provider == "local";
+      const iaassistant::HttpResult res = local ? iaassistant::http_get(base + "/api/tags", 8)
+                                                : iaassistant::http_get(base + "/models", 8, cfg.api_key);
+      std::string error;
+      int count = 0;
+      if (res.body.empty()) {
+         error = res.error.empty() ? std::string("aucune reponse") : res.error;
+      } else {
+         try {
+            const auto json = nlohmann::json::parse(res.body);
+            if (json.contains("error")) {
+               const auto& e = json["error"];
+               error = e.is_string() ? e.get<std::string>() : e.value("message", std::string("erreur"));
+            } else if (json.contains("data") && json["data"].is_array()) {
+               count = static_cast<int>(json["data"].size());
+            } else if (json.contains("models") && json["models"].is_array()) {
+               count = static_cast<int>(json["models"].size());
+            }
+         } catch (...) {
+            error = "reponse non JSON";
+         }
+      }
+      if (!g_alive.load())
+         return;
+      if (!error.empty()) {
+         notify("IA Assistant: connexion refusee (" + error + ")", 12000);
+         return;
+      }
+      if (count == 0) {
+         notify("IA Assistant: connexion OK mais aucun modele propose", 9000);
+         return;
+      }
+      if (msgApi)
+         msgApi->RunOnMainThread(endpointId, 0.0, on_key_validated, nullptr);
+   }).detach();
 }
 
 std::string current_table_path()
@@ -285,6 +670,12 @@ void run_analyze_async()
       }
       // Long answers go to the plugin log; the notification keeps a short preview.
       LPI_LOGI_CPP(std::string("IA Assistant analysis:\n") + result.response);
+      const std::string report
+         = iaassistant::write_table_report(path, analysis, client->provider_name(), result);
+      if (!g_alive.load())
+         return;
+      if (!report.empty())
+         notify("IA Assistant: rapport ecrit " + report, 9000);
       std::string preview = result.response;
       if (preview.size() > 280)
          preview = preview.substr(0, 277) + "...";
@@ -315,18 +706,31 @@ MSGPI_EXPORT void MSGPIAPI IAAssistantPluginLoad(const uint32_t sessionId, const
 
    const iaassistant::Config boot = iaassistant::Config::load(iaassistant::Config::default_config_path());
    load_profiles_for_settings(boot);
-   g_modelNames = iaassistant::list_models(boot);
-   LPI_LOGI_CPP("IA Assistant: " + std::to_string(g_modelNames.size()) + " modèle(s) détecté(s), profil actif "
-      + boot.active_profile + " (" + boot.api_provider + ")");
+   g_modelSources.clear();
+   // Index 0 = custom value, index 1 = auto; both are placeholders.
+   g_modelSources.push_back({ "", "", "", "custom", "custom" });
+   g_modelSources.push_back({ "auto", "", "", "auto", "auto" });
+   g_modelNames.clear();
+   std::set<std::string> endpoints;
+   for (const iaassistant::ModelSource& src : iaassistant::discover_models(boot)) {
+      // Label shows where the model lives: several servers expose the same names.
+      g_modelNames.push_back(src.model + " — " + src.short_endpoint);
+      endpoints.insert(src.endpoint);
+      g_modelSources.push_back(src);
+   }
+   load_providers_for_settings(boot);
+   LPI_LOGI_CPP("IA Assistant: " + std::to_string(g_modelNames.size()) + " modèle(s) sur "
+      + std::to_string(endpoints.size()) + " serveur(s), profil actif " + boot.active_profile + " ("
+      + boot.api_provider + ")");
 
-   static MsgSettingDef profileChoiceProp = makeProfileChoiceSetting();
-   msgApi->RegisterSetting(endpointId, &profileChoiceProp);
+   msgApi->RegisterSetting(endpointId, buildProfileChoiceSetting());
+   static MsgSettingDef providerChoiceProp = makeProviderChoiceSetting();
+   msgApi->RegisterSetting(endpointId, &providerChoiceProp);
    msgApi->RegisterSetting(endpointId, &providerProp);
    msgApi->RegisterSetting(endpointId, &apiBaseProp);
    msgApi->RegisterSetting(endpointId, &apiKeyProp);
    msgApi->RegisterSetting(endpointId, &modelProp);
-   static MsgSettingDef modelChoiceProp = makeModelChoiceSetting();
-   msgApi->RegisterSetting(endpointId, &modelChoiceProp);
+   msgApi->RegisterSetting(endpointId, buildModelChoiceSetting());
    msgApi->RegisterSetting(endpointId, &autoAnalyzeProp);
 
    msgApi->BroadcastMsg(endpointId, getVpxApiId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_API), &vpxApi);

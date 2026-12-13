@@ -30,9 +30,14 @@ Il lit la table réellement ouverte et envoie un contexte structuré à un modè
 | Profil | Provider | Endpoint par défaut | Modèle par défaut |
 |--------|----------|---------------------|-------------------|
 | `local` | `local` | Ollama, `http://127.0.0.1:11434` | `llama3.1:latest` |
-| `freellmapi` | `freellmapi` | `http://127.0.0.1:3001/v1` (routeur FreeLLMAPI) | `auto` |
 | `fcc` | `fcc` | `http://127.0.0.1:8082/v1` (free-claude-code) | `claude-haiku-5-5` |
+| `freellmapi` | `freellmapi` | `http://127.0.0.1:3001/v1` (routeur FreeLLMAPI) | `auto` |
 | `openai` | `openai` | `https://api.openai.com/v1` | `gpt-4o-mini` |
+
+Autres fournisseurs proposés dans le menu `Fournisseur` (le port local est celui détecté) :
+`lmstudio`, `llamacpp`, `vllm`, `kobold`, `jan`, `gpt4all`, `openwebui`, `sglang`, puis les
+services hébergés `groq`, `openrouter`, `mistral`, `deepseek`, `together`, `cerebras`, `xai`,
+`gemini`. Choisir « custom » laisse le champ `Provider` libre pour un identifiant maison.
 
 Alias acceptés dans le champ `Provider` : `free-claude-code`, `claude-code`, `fcc-server`
 → `fcc` ; `ollama` → `local` ; `freellm-api` → `freellmapi`.
@@ -43,8 +48,51 @@ Pour `local`, aucune clé n'est nécessaire ; le plugin vérifie qu'Ollama répo
 
 ## Configuration
 
-Réglages exposés dans VPX (F12 → Plugins) : `Profil`, `Provider`, `API Base URL`,
-`API Key`, `Model`, `Modèles détectés`, `Analyze table on game start`.
+Réglages exposés dans VPX (F12 → Plugins) : `Profil`, `Fournisseur`, `Provider`,
+`API Base URL`, `API Key`, `Model`, `Modèles détectés`, `Analyze table on game start`.
+
+`Fournisseur` est le raccourci de choix : il bascule sur le profil qui détient ce
+fournisseur (créé au besoin) et règle `Provider` + `API Base URL`. `Provider` reste
+éditable pour un identifiant absent de la liste.
+
+### Rapport Markdown à côté de la table
+
+Après une analyse réussie, le plugin écrit `<nom de la table>.md` **dans le dossier de la
+table** (`Bumper (1977).vpx` → `Bumper (1977).md`) : métadonnées lues dans la table,
+provider et modèle utilisés, date, puis la réponse complète sous `## Analyse`. Une
+notification donne le chemin du fichier. Si le dossier n'est pas accessible en écriture,
+l'analyse continue sans rapport.
+
+### Test de la clé et rafraîchissement des modèles
+
+Dès qu'une **API Key** est saisie, le plugin la teste en arrière-plan (`/models`, ou
+`/api/tags` pour Ollama, 8 s max) :
+
+- clé valide → notification « clé validée », et la liste `Modèles détectés` est
+  reconstruite à partir de ce que le provider propose puis ré-enregistrée auprès de
+  VPX (`RegisterSetting`), sans redémarrer ;
+- clé refusée → notification avec la raison renvoyée par le service (`Invalid API key`,
+  `401`…), la liste reste inchangée.
+
+`Profil` et `Fournisseur` s'adaptent : choisir un fournisseur bascule sur le profil qui
+le détient ; sinon le profil actif est renommé avec le nom du fournisseur choisi.
+
+### Affichage côté droit
+
+Les notifications du plugin sont affichées en colonne à **droite** de l'écran (largeur
+max 38 %, texte aligné à gauche) et le panneau in-game `IA Assistant` s'ouvre ancré au
+bord droit : la partie centrale du playfield reste visible. Ces deux points sont dans le
+binaire VPX (`src/ui/live/NotificationOverlay.cpp`, `src/ui/live/IAAssistantUI.cpp`) et
+nécessitent donc une recompilation de l'application, pas seulement du `.so`.
+
+### Mode `auto`
+
+`Model = auto` (entrée « Auto (le serveur choisit) » du menu `Modèles détectés`) laisse le
+plugin choisir un modèle rapide dans le catalogue du fournisseur : les modèles
+d'embedding/audio/image sont écartés, puis `haiku` > `flash` > `mini` > `instant` >
+`sonnet` > modèles 3B–8B, les alias `vendeur/modèle` étant pénalisés. Résultat typique :
+`claude-haiku-5-5` pour fcc, le modèle local pour Ollama. Le choix est mis en cache par
+endpoint et le modèle retenu apparaît dans `iaassistant-cli ask` (`modele résolu: …`).
 
 ### Profils (plusieurs providers configurés en parallèle)
 
@@ -57,18 +105,42 @@ Quatre profils sont créés au premier lancement : `local`, `freellmapi`, `fcc`,
 Pour en ajouter un, dupliquez une entrée `profiles` du fichier de configuration (ou
 éditez `Provider` puis sauvez : le profil actif prend le nouveau fournisseur).
 
-`Modèles détectés` liste les modèles du **profil actif** : Ollama `/api/tags` en local,
-`/models` du fournisseur sinon (clé envoyée si elle existe). Choisir une entrée recopie
-le nom dans `Model`, qui reste la valeur de référence — utile pour saisir un modèle absent
-de la liste. La liste est construite au chargement du plugin : après un changement de
-profil ou un `ollama pull`, relancez VPX pour la rafraîchir.
-Vérification sans VPX : `./plugins/iaassistant/tools/iaassistant-cli models`.
+### Découverte des serveurs IA du poste
+
+`Modèles détectés` n'est plus limité au profil actif : le plugin sonde les serveurs IA
+joignables sur la machine et agrège leurs modèles. Chaque entrée est étiquetée
+`modèle — serveur` (ex. `llama3.1:latest — local`, `claude-opus-5-5 — fcc`).
+
+Ports connus testés automatiquement : `11434` (Ollama, API native `/api/tags`), `8082`
+(free-claude-code), `3001` (FreeLLMAPI), `1234` (LM Studio), `8080` (llama.cpp / LocalAI),
+`8000` (vLLM), `5000` (text-generation-webui / TabbyAPI), `5001` (KoboldCpp), `1337` (Jan),
+`4891` (GPT4All), `3000` (Open WebUI), `30000` (SGLang). Les autres ports en écoute sont
+aussi sondés (`/v1/models`) : un serveur sur un port inhabituel apparaît sous
+`custom:<port>`. Les services non-IA courants (SSH, DNS, CUPS, PostgreSQL, MySQL, Redis,
+Mongo) sont ignorés et la sonde est bornée à ~1 s.
+
+**Choisir un modèle règle son endpoint** : le plugin bascule sur le profil qui sert ce
+modèle (créé au besoin, ex. `custom:1234`), met à jour `Provider` et `API Base URL`, puis
+écrit le tout dans la configuration. Plus besoin de saisir l'URL à la main.
+
+`discover_local` (défaut `true`) dans le fichier de configuration désactive le scan des
+ports non standard. La liste est construite au chargement du plugin : après un changement
+de profil, un `ollama pull` ou le démarrage d'un nouveau serveur, relancez VPX pour la
+rafraîchir. Le champ `Model` reste éditable pour un nom absent de la liste.
+
+Vérification sans VPX :
+
+```bash
+./plugins/iaassistant/tools/iaassistant-cli models     # modèles + serveur d'origine
+./plugins/iaassistant/tools/iaassistant-cli discover   # serveurs détectés et leur nombre de modèles
+```
 
 Fichier : `~/.config/vpinball/iaassistant.conf` (droits `0600`)
 
 ```json
 {
   "active_profile": "fcc",
+  "discover_local": true,
   "profiles": [
     { "name": "local", "provider": "local", "api_base_url": "", "api_key": "", "model": "llama3.1:latest" },
     { "name": "freellmapi", "provider": "freellmapi", "api_base_url": "http://127.0.0.1:3001/v1", "api_key": "", "model": "auto" },

@@ -27,6 +27,9 @@ std::string normalize_provider(const std::string& provider);
 // Default endpoint of a provider (used when api_base_url is empty).
 std::string provider_default_base(const std::string& provider);
 
+// Providers offered in the settings dropdown, in display order.
+std::vector<std::string> known_providers();
+
 struct Config {
    // Active profile, flattened so the HTTP client keeps a single source of truth.
    std::string api_provider = "local"; // local | freellmapi | fcc | openai
@@ -39,6 +42,7 @@ struct Config {
 
    std::string active_profile = "local";
    std::vector<ProviderProfile> profiles; // includes the active one
+   bool discover_local = true;            // scan local AI servers for models
 
    static Config load(const std::string& config_path);
    bool save(const std::string& config_path) const;
@@ -96,6 +100,7 @@ struct TableAnalysis {
 struct AIResult {
    bool success = false;
    std::string response;
+   std::string model; // model actually used (resolved when "auto" is requested)
    std::string error_message;
    nlohmann::json metadata = nlohmann::json::object();
 };
@@ -124,8 +129,8 @@ std::unique_ptr<IClientAI> create_client(const Config& config);
 
 TableAnalysis analyze_table_path(const std::string& table_path);
 
-// Models available on this machine (Ollama /api/tags) and, if a key is set,
-// on the configured OpenAI-compatible provider (/models). Sorted, deduplicated.
+// Every model reachable from this machine (local servers + configured
+// providers), deduplicated. See local_discovery.h for the endpoint details.
 std::vector<std::string> list_models(const Config& config);
 
 // Prompt that would be sent for an analysis, without calling any model.

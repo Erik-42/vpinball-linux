@@ -286,7 +286,14 @@ void IAAssistantUI::Update()
    }
 
    const float dpi = m_liveUI.GetDPI();
-   ImGui::SetNextWindowSize(ImVec2(520.f * dpi, 420.f * dpi), ImGuiCond_FirstUseEver);
+   // Default dock: right edge of the playfield, never over the centre.
+   const ImGuiViewport* const viewport = ImGui::GetMainViewport();
+   const float panelWidth = std::min(560.f * dpi, viewport->WorkSize.x * 0.32f);
+   const float panelHeight = std::min(720.f * dpi, viewport->WorkSize.y * 0.8f);
+   ImGui::SetNextWindowPos(
+      ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - panelWidth - 16.f * dpi, viewport->WorkPos.y + 16.f * dpi),
+      ImGuiCond_FirstUseEver);
+   ImGui::SetNextWindowSize(ImVec2(panelWidth, panelHeight), ImGuiCond_FirstUseEver);
    bool open = true;
    if (ImGui::Begin(ICON_LC_ATOM " IA Assistant", &open))
    {

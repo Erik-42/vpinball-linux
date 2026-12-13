@@ -40,6 +40,7 @@ class PartGroup;
 class FRect3D;
 struct HitTestResult;
 class IEditable;
+class IAAssistantUI; // reads the editor selection for its context
 
 namespace VPX
 {
@@ -70,6 +71,7 @@ class EditorUI final
    friend class ViewportPane;
    friend class SetOriginOp;
    friend class LayerSpaceChangeOp;
+   friend class ::IAAssistantUI;
 
 public:
    EditorUI(LiveUI &liveUI);

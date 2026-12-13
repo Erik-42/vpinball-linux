@@ -71,6 +71,15 @@ RECENT_MAX=20
 # Folder of the last table opened through the file dialog, reused as the
 # dialog start folder.
 LAST_DIR_FILE="${STATE_DIR}/last-table-dir.txt"
+# Tables marked with the picker's star, one absolute path per line.
+FAVORITES_FILE="${VPINBALL_FAVORITES:-${STATE_DIR}/favorite-tables.txt}"
+# Folders added through the picker ("Ajouter un dossier"): every table they
+# contain shows up in the list, new ones included.
+TABLE_FOLDERS_FILE="${VPINBALL_TABLE_FOLDERS:-${STATE_DIR}/table-folders.txt}"
+# Tables removed from the list with the picker's "Retirer" button (or Suppr),
+# one absolute path per line. Opening one again through "Autres fichiers"
+# removes it from this list.
+HIDDEN_FILE="${VPINBALL_HIDDEN_TABLES:-${STATE_DIR}/hidden-tables.txt}"
 
 HELP_FILE=""
 for candidate in \
@@ -91,10 +100,21 @@ Visual Pinball X — Aide rapide
 
 CHOISIR UNE TABLE
 1. Une liste propose les tables fournies avec VPX.
-2. Sélectionnez une table puis validez.
-3. Ou choisissez « Autre fichier… » pour ouvrir un .vpx / .vpz.
-4. Les tables ouvertes ainsi (★) restent dans la liste aux lancements suivants.
-5. Le sélecteur de fichier se rouvre dans le dernier dossier utilisé.
+2. Le champ de recherche, à côté de « Tables », filtre la liste au fil de la frappe.
+3. Sélectionnez une table puis « Jouer » (ou double-clic).
+4. Le bouton « Autres fichiers » ouvre un .vpx / .vpz hors de la liste.
+5. Le bouton « Dossier… » ajoute toutes les tables d'un dossier (récursif),
+   et les nouvelles tables de ce dossier apparaîtront ensuite.
+6. « Favori » marque la table sélectionnée (★), le filtre « ★ » n'affiche
+   que les favorites.
+7. Les tables ouvertes ainsi restent dans la liste aux lancements suivants.
+8. Le sélecteur de fichier se rouvre dans le dernier dossier utilisé.
+9. « Retirer » (ou la touche Suppr) enlève la table sélectionnée de la
+   liste ; elle revient si vous la rouvrez par « Autres fichiers ».
+
+ÉDITEUR
+Le bouton « Éditeur » en bas de cette fenêtre ouvre l'éditeur de tables
+(équivalent : vpinball -LiveEdit).
 
 TOUCHES PAR DÉFAUT
   Shift gauche ........ Flipper gauche
@@ -112,29 +132,94 @@ if [[ -n "${HELP_FILE}" ]]; then
    HELP_TEXT="$(cat "${HELP_FILE}")"
 fi
 
+# Help dialog script (GTK3, three buttons at the bottom).
+help_script() {
+   local candidate
+   for candidate in \
+      "${VPINBALL_HELP_DIALOG:-}" \
+      "${SCRIPT_DIR}/vpinball-help.py" \
+      "${APP_DIR}/vpinball-help.py" \
+      "${SCRIPT_DIR}/../lib/vpinball/vpinball-help.py" \
+      "${SCRIPT_DIR}/../share/vpinball/vpinball-help.py"
+   do
+      if [[ -n "${candidate}" && -f "${candidate}" ]]; then
+         printf '%s\n' "${candidate}"
+         return 0
+      fi
+   done
+   return 1
+}
+
+# Bottom button "Éditeur" of the help window: replace the play script.
+launch_editor() {
+   exec "${VPINBALL_BIN}" -LiveEdit
+}
+
+# Quick help window. Returns 0 continue, 10 open the editor, 1 quit.
 show_help() {
-   local tmp rc=0
+   local tmp rc=0 helper=""
    tmp="$(mktemp)"
    printf '%s\n' "${HELP_TEXT}" > "${tmp}"
+
+   # 1. GTK3 dialog: Continuer / Éditeur / Quitter.
+   if helper="$(help_script)"; then
+      if command -v python3 >/dev/null 2>&1 && python3 -c 'import gi' >/dev/null 2>&1; then
+         rc=0
+         python3 "${helper}" --file "${tmp}" --title="Visual Pinball X — Aide" 2>/dev/null || rc=$?
+         case "${rc}" in
+            0 | 1 | 10)
+               rm -f "${tmp}"
+               return "${rc}"
+               ;;
+         esac
+      fi
+   fi
+
+   # 2. zenity: --extra-button adds "Éditeur" next to Continuer / Quitter.
    if command -v zenity >/dev/null 2>&1; then
+      rc=0
       zenity --text-info \
          --title="Visual Pinball X — Aide" \
          --width=620 --height=640 \
          --filename="${tmp}" \
          --ok-label="Continuer" \
          --cancel-label="Quitter" \
+         --extra-button="Éditeur" \
          2>/dev/null || rc=$?
-   elif command -v kdialog >/dev/null 2>&1; then
-      kdialog --title "Visual Pinball X — Aide" --textbox "${tmp}" 620 640 2>/dev/null || rc=$?
-   elif command -v yad >/dev/null 2>&1; then
-      yad --text-info --title="Visual Pinball X — Aide" --filename="${tmp}" \
-         --button=Continuer:0 --button=Quitter:1 \
-         --width=620 --height=640 2>/dev/null || rc=$?
-   else
-      printf '%s\n' "${HELP_TEXT}" >&2
+      rm -f "${tmp}"
+      case "${rc}" in
+         0) return 0 ;;
+         1) return 1 ;;
+         *) return 10 ;; # --extra-button
+      esac
    fi
+
+   # 3. yad: explicit button codes.
+   if command -v yad >/dev/null 2>&1; then
+      rc=0
+      yad --text-info --title="Visual Pinball X — Aide" --filename="${tmp}" \
+         --button=Continuer:0 --button=Éditeur:2 --button=Quitter:1 \
+         --width=620 --height=640 2>/dev/null || rc=$?
+      rm -f "${tmp}"
+      case "${rc}" in
+         0) return 0 ;;
+         2) return 10 ;;
+         *) return 1 ;;
+      esac
+   fi
+
+   # 4. kdialog: text box only, no extra button.
+   if command -v kdialog >/dev/null 2>&1; then
+      rc=0
+      kdialog --title "Visual Pinball X — Aide" --textbox "${tmp}" 620 640 2>/dev/null || rc=$?
+      rm -f "${tmp}"
+      (( rc == 0 )) && return 0
+      return 1
+   fi
+
+   printf '%s\n' "${HELP_TEXT}" >&2
    rm -f "${tmp}"
-   return "${rc}"
+   return 0
 }
 
 # Display name for a table path (nested .vpz packs keep their folder name).
@@ -154,8 +239,25 @@ list_recent_tables() {
    [[ -f "${RECENT_FILE}" ]] || return 0
    while IFS= read -r path; do
       [[ -n "${path}" && -e "${path}" ]] || continue
-      printf '★ %s\t%s\n' "$(table_label "${path}")" "${path}"
+      printf '%s\t%s\n' "$(table_label "${path}")" "${path}"
    done < "${RECENT_FILE}"
+}
+
+# Remove a table from the hidden list: it was opened again on purpose.
+forget_hidden_table() {
+   local path="$1" tmp line key
+   [[ -n "${path}" && -f "${HIDDEN_FILE}" ]] || return 0
+   key="$(readlink -f -- "${path}" 2>/dev/null || printf '%s' "${path}")"
+   tmp="$(mktemp "${HIDDEN_FILE}.XXXXXX" 2>/dev/null)" || return 0
+   while IFS= read -r line; do
+      [[ -n "${line}" ]] || continue
+      if [[ "$(readlink -f -- "${line}" 2>/dev/null || printf '%s' "${line}")" == "${key}" ]]; then
+         continue
+      fi
+      printf '%s\n' "${line}"
+   done < "${HIDDEN_FILE}" > "${tmp}"
+   mv "${tmp}" "${HIDDEN_FILE}" 2>/dev/null || rm -f "${tmp}"
+   return 0
 }
 
 # Move a table to the top of the remembered list (dedup, prune, cap).
@@ -178,6 +280,8 @@ remember_table() {
    } | awk -v max="${RECENT_MAX}" '!seen[$0]++ && n < max { print; n++ }' >"${tmp}"
 
    mv "${tmp}" "${RECENT_FILE}" 2>/dev/null || rm -f "${tmp}"
+   # Opened again through the file dialog: bring it back into the list.
+   forget_hidden_table "${path}"
    return 0
 }
 
@@ -221,19 +325,178 @@ collect_bundled_tables() {
       ! -path '*/cache/*' -print0 2>/dev/null | sort -z)
 }
 
+# GTK table picker shipped next to this script (search bar + three buttons).
+picker_script() {
+   local candidate
+   for candidate in \
+      "${VPINBALL_PICKER:-}" \
+      "${SCRIPT_DIR}/vpinball-picker.py" \
+      "${APP_DIR}/vpinball-picker.py" \
+      "${SCRIPT_DIR}/../lib/vpinball/vpinball-picker.py" \
+      "${SCRIPT_DIR}/../share/vpinball/vpinball-picker.py"
+   do
+      if [[ -n "${candidate}" && -f "${candidate}" ]]; then
+         printf '%s\n' "${candidate}"
+         return 0
+      fi
+   done
+   return 1
+}
+
+# Shows the table list. Reads "display<TAB>path" rows, prints the chosen path,
+# "OTHER" for the "Autres fichiers" button.
+# Returns: 0 chosen, 1 cancel/quit, 2 no dialog available.
+pick_with_dialog() {
+   local rows_file="$1"
+   local picker="" answer="" default_label="Choisir une table Visual Pinball"
+   local label path rc=0 idx
+   local -a labels=() paths=() yad_rows=() list_rows=() menu=()
+
+   while IFS=$'\t' read -r label path; do
+      [[ -n "${label}" ]] || continue
+      labels+=("${label}")
+      paths+=("${path}")
+      yad_rows+=("${label}" "${path}")
+      list_rows+=("${label}")
+      menu+=("${idx:-0}" "${label}")
+      idx=$((${idx:-0} + 1))
+   done < "${rows_file}"
+
+   # 1. GTK3 dialog: search entry next to "Tables", Jouer / Autres fichiers / Quitter.
+   if picker="$(picker_script)"; then
+      if command -v python3 >/dev/null 2>&1 && python3 -c 'import gi' >/dev/null 2>&1; then
+         rc=0
+         answer="$(python3 "${picker}" --rows "${rows_file}" \
+            --favorites "${FAVORITES_FILE}" --folders "${TABLE_FOLDERS_FILE}" \
+            --hidden "${HIDDEN_FILE}" \
+            2>/dev/null)" || rc=$?
+         case "${rc}" in
+            0)
+               printf '%s\n' "${answer}"
+               return 0
+               ;;
+            3) ;; # GTK missing at runtime: keep looking for another dialog
+            *) return 1 ;;
+         esac
+      fi
+   fi
+
+   # 2. yad: built-in search column, extra button next to "Jouer".
+   if command -v yad >/dev/null 2>&1; then
+      rc=0
+      answer="$(yad --list --title="${default_label}" --text="Tables" \
+         --column="Table" --column="Chemin:H" --print-column=2 \
+         --search-column=1 --width=620 --height=460 \
+         --button="Jouer:0" --button="Autres fichiers:2" --button="Quitter:1" \
+         "${yad_rows[@]}" 2>/dev/null)" || rc=$?
+      case "${rc}" in
+         0)
+            while IFS=$'|' read -r label path; do
+               printf '%s\n' "${path:-${label}}"
+               return 0
+            done <<< "${answer}"
+            return 1
+            ;;
+         2)
+            printf 'OTHER\n'
+            return 0
+            ;;
+         *) return 1 ;;
+      esac
+   fi
+
+   # 3. zenity: typing in the list filters it (--mid-search); no extra button,
+   #    so "Autres fichiers…" stays a row of the list.
+   if command -v zenity >/dev/null 2>&1; then
+      answer="$(zenity --list \
+         --title="${default_label}" \
+         --text="Tables — tapez pour filtrer" \
+         --column="Table" \
+         --width=620 --height=460 \
+         --mid-search \
+         --ok-label="Jouer" \
+         --cancel-label="Quitter" \
+         "${list_rows[@]}" "Autres fichiers…" \
+         2>/dev/null || true)"
+      [[ -n "${answer}" ]] || return 1
+      if [[ "${answer}" == "Autres fichiers…" ]]; then
+         printf 'OTHER\n'
+         return 0
+      fi
+      for idx in "${!labels[@]}"; do
+         if [[ "${labels[$idx]}" == "${answer}" ]]; then
+            printf '%s\n' "${paths[$idx]}"
+            return 0
+         fi
+      done
+      return 1
+   fi
+
+   # 4. kdialog: plain menu, same rows.
+   if command -v kdialog >/dev/null 2>&1; then
+      answer="$(kdialog --title "${default_label}" --menu \
+         "Tables (tapez pour filtrer) :" \
+         "${menu[@]}" other "Autres fichiers…" \
+         2>/dev/null || true)"
+      case "${answer}" in
+         "" | cancel) return 1 ;;
+         other)
+            printf 'OTHER\n'
+            return 0
+            ;;
+         *)
+            if [[ "${answer}" =~ ^[0-9]+$ ]] && [[ -n "${paths[$answer]:-}" ]]; then
+               printf '%s\n' "${paths[$answer]}"
+               return 0
+            fi
+            return 1
+            ;;
+      esac
+   fi
+
+   return 2
+}
+
+# Tables from the folders added through the picker ("Ajouter un dossier").
+collect_library_tables() {
+   local folder name f
+   [[ -f "${TABLE_FOLDERS_FILE}" ]] || return 0
+   while IFS= read -r folder; do
+      [[ -n "${folder}" && -d "${folder}" ]] || continue
+      while IFS= read -r -d '' f; do
+         name="$(basename "$(dirname "${f}")")"
+         if [[ "${name}" == *.vpz || "${name}" == *.VPZ ]]; then
+            printf '%s / %s\t%s\n' "${name}" "$(basename "${f}")" "${f}"
+         else
+            printf '%s\t%s\n' "$(basename "${f}")" "${f}"
+         fi
+      done < <(find "${folder}" -maxdepth 3 -type f \( -iname '*.vpx' -o -iname '*.vpz' \) \
+         ! -path '*/cache/*' -print0 2>/dev/null | sort -z)
+   done < "${TABLE_FOLDERS_FILE}"
+}
+
 # Prints selected path, "OTHER".
 # Returns: 0 ok, 1 cancel/quit, 3 no table available.
 pick_from_bundled() {
-   local rows=() label path choice key display n i
+   local label path choice key display n i rows_file rc=0
    local -a labels=() paths=()
-   local -A seen_path=() used_label=()
+   local -A seen_path=() used_label=() hidden=()
+   local hidden_key
+
+   # Tables removed by the user ("Retirer") stay out of the list.
+   if [[ -f "${HIDDEN_FILE}" ]]; then
+      while IFS= read -r hidden_key; do
+         [[ -n "${hidden_key}" ]] || continue
+         hidden["$(readlink -f -- "${hidden_key}" 2>/dev/null || printf '%s' "${hidden_key}")"]=1
+      done < "${HIDDEN_FILE}"
+   fi
 
    # Remembered tables first, then tables bundled with VPX.
    while IFS=$'\t' read -r label path; do
       [[ -n "${label}" && -n "${path}" ]] || continue
       key="$(readlink -f -- "${path}" 2>/dev/null || true)"
       [[ -n "${key}" ]] || key="${path}"
-      if [[ -n "${seen_path[${key}]:-}" ]]; then
+      if [[ -n "${seen_path[${key}]:-}" || -n "${hidden[${key}]:-}" ]]; then
          continue
       fi
       seen_path["${key}"]=1
@@ -249,75 +512,33 @@ pick_from_bundled() {
 
       labels+=("${display}")
       paths+=("${path}")
-      rows+=("${display}")
-   done < <(list_recent_tables; collect_bundled_tables)
+   done < <(list_recent_tables; collect_library_tables; collect_bundled_tables)
 
    if ((${#labels[@]} == 0)); then
       return 3
    fi
 
-   rows+=("Autre fichier…")
-   rows+=("Quitter")
-
-   choice=""
-   if command -v zenity >/dev/null 2>&1; then
-      choice="$(zenity --list \
-         --title="Choisir une table Visual Pinball" \
-         --text="Choisissez une table — ★ = ajoutée via « Autre fichier… »" \
-         --column="Table" \
-         --width=560 --height=400 \
-         --ok-label="Jouer" \
-         --cancel-label="Quitter" \
-         "${rows[@]}" \
-         2>/dev/null || true)"
-   elif command -v kdialog >/dev/null 2>&1; then
-      local -a menu=()
-      for i in "${!labels[@]}"; do
-         menu+=("${i}" "${labels[$i]}")
-      done
-      choice="$(kdialog --title "Choisir une table Visual Pinball" --menu \
-         "Tables (★ = ajoutée via « Autre fichier… ») :" \
-         "${menu[@]}" \
-         other "Autre fichier…" \
-         quit "Quitter" \
-         2>/dev/null || true)"
-      if [[ "${choice}" == "quit" || -z "${choice}" ]]; then
-         return 1
-      elif [[ "${choice}" == "other" ]]; then
-         printf 'OTHER\n'
-         return 0
-      elif [[ "${choice}" =~ ^[0-9]+$ ]]; then
-         printf '%s\n' "${paths[$choice]}"
-         return 0
-      else
-         return 1
-      fi
-   elif command -v yad >/dev/null 2>&1; then
-      choice="$(yad --list --title="Choisir une table Visual Pinball" \
-         --text="Choisissez une table — ★ = ajoutée via « Autre fichier… »" \
-         --column="Table" --width=560 --height=400 \
-         --button=Jouer:0 --button=Quitter:1 \
-         "${rows[@]}" 2>/dev/null | cut -f1 || true)"
-   else
-      return 1
-   fi
-
-   [[ -n "${choice}" ]] || return 1
-   if [[ "${choice}" == "Quitter" || "${choice}" == "Annuler" ]]; then
-      return 1
-   fi
-   if [[ "${choice}" == "Autre fichier…" ]]; then
-      printf 'OTHER\n'
-      return 0
-   fi
-
+   rows_file="$(mktemp "${TMPDIR:-/tmp}/vpinball-tables.XXXXXX" 2>/dev/null || mktemp)"
    for i in "${!labels[@]}"; do
-      if [[ "${labels[$i]}" == "${choice}" ]]; then
-         printf '%s\n' "${paths[$i]}"
+      printf '%s\t%s\n' "${labels[$i]}" "${paths[$i]}"
+   done > "${rows_file}"
+
+   choice="$(pick_with_dialog "${rows_file}")" || rc=$?
+   rm -f "${rows_file}"
+
+   case "${rc}" in
+      0)
+         # A dialog that closes without a selection (zenity « Jouer » sur une
+         # liste vide) must not reopen the list in a loop.
+         if [[ -z "${choice}" ]]; then
+            return 1
+         fi
+         printf '%s\n' "${choice}"
          return 0
-      fi
-   done
-   return 1
+         ;;
+      2) return 1 ;; # no dialog backend
+      *) return 1 ;;
+   esac
 }
 
 # Prints selected file path, or empty string if cancelled.
@@ -443,8 +664,13 @@ if [[ $# -ge 1 && -n "${1}" ]]; then
    exec "${VPINBALL_BIN}" -Play "$@"
 fi
 
-# Aide : Quitter / Échap arrête ici (ne passe pas à la sélection)
-if ! show_help; then
+# Aide : Quitter / Échap arrête ici, « Éditeur » lance l'éditeur.
+help_rc=0
+show_help || help_rc=$?
+if (( help_rc == 10 )); then
+   launch_editor
+fi
+if (( help_rc != 0 )); then
    exit 0
 fi
 
@@ -459,7 +685,7 @@ while true; do
       exit 0
    fi
    if (( rc != 0 )) || [[ -z "${TABLE}" ]]; then
-      # Annuler « Autre fichier… » → reposer la liste
+      # Annuler « Autres fichiers » → reposer la liste
       continue
    fi
 

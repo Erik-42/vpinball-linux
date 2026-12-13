@@ -5,7 +5,7 @@
 <br />
 <div align="center">
   <h1>VPinball Linux</h1>
-  <h4>Version 10.8.1-2</h4>
+  <h4>Version 10.8.1-3</h4>
   <a href="https://github.com/Erik-42">
     <img src="assets/img/logo/vpinball-linux-logo.png" alt="VPinball Linux" width="280">
   </a>
@@ -81,16 +81,39 @@ sudo dpkg -i dist/vpinball_*_amd64.deb && sudo apt-get install -f
 VARIANT=play ./scripts/build-appimage.sh
 VARIANT=editor ./scripts/build-appimage.sh
 chmod +x dist/VPinballX-*.AppImage
-./dist/VPinballX-10.8.1-2-x86_64.AppImage
+./dist/VPinballX-10.8.1-3-x86_64.AppImage
 ```
 
 ### Run
 
 ```bash
-vpinball-play              # help + table loop (Esc returns to picker)
+vpinball-play              # help + table picker (Esc returns to the list)
 vpinball -LiveEdit
 vpinball -Play /path/to/table.vpx
 ```
+
+The picker lists known tables next to a search field, with a star column for
+favorites, a **★ Favoris** filter, and the buttons **Quitter**, **Dossier…**,
+**Favori**, **Retirer**, **Autres fichiers**, **Jouer**. It uses a GTK3 dialog
+(`scripts/vpinball-picker.py`, needs `python3-gi`) and falls back to `yad` or
+`zenity` (without favorites, removal or folder import).
+
+- Favorites: click the star, or select a row and press **Favori**. Favorite
+  tables come first and are remembered in
+  `~/.local/share/VPinballX/favorite-tables.txt`.
+- **Dossier…** adds every `.vpx` / `.vpz` of a folder (recursive, `cache/`
+  skipped) to the list and remembers the folder in
+  `~/.local/share/VPinballX/table-folders.txt`, so new tables there show up on
+  the next run.
+- **Retirer** (or the Delete key) drops the selected table from the list; it
+  is remembered in `~/.local/share/VPinballX/hidden-tables.txt` and comes
+  back if you open it again through **Autres fichiers**.
+- Override the state files with `VPINBALL_FAVORITES`,
+  `VPINBALL_TABLE_FOLDERS` and `VPINBALL_HIDDEN_TABLES`.
+
+The help window shown at start-up has three buttons at the bottom:
+**Continuer**, **Éditeur** (`vpinball -LiveEdit`), **Quitter**
+(`scripts/vpinball-help.py`). `vpinball-play --help` still prints the text.
 
 In-game: **F12** = options / menu, **Esc** = leave table.
 

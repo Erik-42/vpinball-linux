@@ -13,8 +13,15 @@ Dernière mise à jour : 2026-12-13
 | Build | Cible CMake `IAAssistantPlugin` → `.so` |
 | Settings | Profil (multi-providers), Provider, URL, clé, modèle, AutoAnalyze |
 | Profils | `local`, `freellmapi`, `fcc`, `openai` côte à côte : URL/clé/modèle par profil, migration auto des anciens fichiers |
+| Fournisseurs | Menu `Fournisseur` : serveurs locaux détectés + `groq`, `openrouter`, `mistral`, `deepseek`, `together`, `cerebras`, `xai`, `gemini`, `openai` ; `custom` pour un id libre |
+| Mode auto | `Model = auto` : modèle rapide choisi dans le catalogue (embeddings/média écartés), mis en cache par endpoint |
+| Rapport | Analyse réussie → `<nom de la table>.md` dans le dossier de la table |
+| Clé API | Test de connexion à la saisie ; succès → liste des modèles reconstruite et ré-enregistrée sans redémarrage |
+| Affichage | Notifications en colonne à droite + panneau IA ancré à droite (binaire VPX) |
 | Config JSON | `~/.config/vpinball/iaassistant.conf` load/save (`active_profile` + `profiles[]`, champs plats en miroir, `0600`) |
 | Clients IA | local Ollama, FreeLLMAPI (`:3001`), free-claude-code (`:8082`), OpenAI via `curl` CLI |
+| Découverte | Ports IA connus + ports en écoute (`/proc/net/tcp`) sondés ; modèles étiquetés par serveur ; choisir un modèle règle provider + URL de base |
+| Découverte | Scan des ports IA connus + ports en écoute (`/proc/net/tcp`), modèles étiquetés par serveur, choix d'un modèle → provider + URL de base |
 | Lecture `.vpx`/`.vpt` | Conteneur OLE : `TableInfo/*`, `CODE` (script), `GameItem*` (type + nom), compteurs images/sons/collections |
 | Lecture `.vpz` | Pack zip **ou** dossier : `table.json`, `parts/`, `script.vbs` |
 | Prompts | Métadonnées + répartition des parties + noms + extrait de script borné |
@@ -75,7 +82,8 @@ Fait :
 **Critère de fin** : un appel réel vers Ollama local retourne du texte dans les logs / notif.
 
 Reste : édition/création de profils depuis l'UI (aujourd'hui via le JSON ou en éditant
-`Provider`), rafraîchissement du menu des modèles sans redémarrer VPX.
+`Provider`), rafraîchissement du menu des modèles sans redémarrer VPX (il est construit au
+chargement du plugin).
 
 ### Phase 2 — Contexte table réel (P1) ✅
 

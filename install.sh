@@ -83,6 +83,8 @@ sudo install -Dm755 "${BINARY_SRC}" "${LIB_DIR}/${BINARY_NAME}"
 sudo ln -sfn "${BINARY_NAME}" "${LIB_DIR}/vpinball"
 sudo ln -sfn "../lib/vpinball/vpinball" "${BIN_DIR}/vpinball"
 sudo install -Dm755 "${SCRIPT_DIR}/scripts/vpinball-play.sh" "${BIN_DIR}/vpinball-play"
+sudo install -Dm755 "${SCRIPT_DIR}/scripts/vpinball-picker.py" "${LIB_DIR}/vpinball-picker.py"
+sudo install -Dm755 "${SCRIPT_DIR}/scripts/vpinball-help.py" "${LIB_DIR}/vpinball-help.py"
 
 # Bundled runtime libs (same directory as binary for $ORIGIN)
 shopt -s nullglob

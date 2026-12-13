@@ -3,6 +3,7 @@
 
 #include "common.h"
 #include "http_util.h"
+#include "local_discovery.h"
 
 #include <algorithm>
 #include <array>
@@ -11,6 +12,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -217,6 +219,123 @@ std::string build_table_prompt(const TableAnalysis& analysis, const std::string&
    return prompt.str();
 }
 
+bool is_auto_model(const std::string& model)
+{
+   std::string m = model;
+   while (!m.empty() && (m.front() == ' ' || m.front() == '\t'))
+      m.erase(m.begin());
+   while (!m.empty() && (m.back() == ' ' || m.back() == '\t'))
+      m.pop_back();
+   std::transform(m.begin(), m.end(), m.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+   return m == "auto" || m == "automatic" || m == "defaut" || m == "défaut";
+}
+
+// Cheap/fast chat models first, embeddings and media models excluded.
+int auto_model_score(const std::string& name)
+{
+   std::string n = name;
+   std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+   for (const char* skip : { "embed", "whisper", "tts", "speech", "rerank", "moderation", "diffus", "flux", "sdxl",
+            "stable-", "clip", "bge", "gte-", "minilm", "guard", "sora", "veo", "image" })
+      if (n.find(skip) != std::string::npos)
+         return -1000;
+
+   int score = 0;
+   if (n.find('/') != std::string::npos)
+      score -= 100; // vendor/model alias: prefer the short stable id
+   if (n.find("haiku") != std::string::npos)
+      score += 80;
+   if (n.find("flash") != std::string::npos)
+      score += 70;
+   if (n.find("mini") != std::string::npos)
+      score += 60;
+   if (n.find("instant") != std::string::npos)
+      score += 55;
+   if (n.find("turbo") != std::string::npos)
+      score += 45;
+   if (n.find("sonnet") != std::string::npos)
+      score += 40;
+   if (n.find("gpt-oss") != std::string::npos)
+      score += 30;
+   for (const char* small : { ":1b", ":3b", ":4b", ":7b", ":8b", "-1b", "-3b", "-4b", "-7b", "-8b", "3b", "4b", "7b", "8b" })
+      if (n.find(small) != std::string::npos) {
+         score += 25;
+         break;
+      }
+   if (n.find("llama") != std::string::npos || n.find("mistral") != std::string::npos
+      || n.find("qwen") != std::string::npos || n.find("deepseek-chat") != std::string::npos)
+      score += 20;
+   if (n.find("opus") != std::string::npos)
+      score += 10;
+   return score;
+}
+
+std::string pick_auto_model(const std::vector<std::string>& names)
+{
+   std::string best;
+   int best_score = -10000;
+   for (const std::string& name : names) {
+      const int score = auto_model_score(name);
+      if (score < 0)
+         continue;
+      if (best.empty() || score > best_score || (score == best_score && name.size() < best.size())
+         || (score == best_score && name.size() == best.size() && name < best)) {
+         best = name;
+         best_score = score;
+      }
+   }
+   return best;
+}
+
+// "auto" → pick a model from the provider's own catalogue (cached per endpoint).
+std::string resolve_auto_model(const std::string& provider, const std::string& base, const std::string& api_key)
+{
+   const std::string key = provider + '|' + base;
+   {
+      static std::mutex cache_mutex;
+      static std::map<std::string, std::string> cache;
+      std::lock_guard<std::mutex> lock(cache_mutex);
+      const auto it = cache.find(key);
+      if (it != cache.end())
+         return it->second;
+   }
+
+   std::vector<std::string> names;
+   if (provider == "local" || base.find("/v1") == std::string::npos) {
+      const HttpResult res = http_get(base + "/api/tags", 4);
+      if (!res.body.empty())
+         try {
+            const auto json = nlohmann::json::parse(res.body);
+            if (json.contains("models") && json["models"].is_array())
+               for (const auto& model : json["models"])
+                  if (model.contains("name") && model["name"].is_string())
+                     names.push_back(model["name"].get<std::string>());
+         } catch (const std::exception&) {
+         }
+   }
+   if (names.empty()) {
+      const HttpResult res = http_get(base + "/models", 4, api_key);
+      if (!res.body.empty())
+         try {
+            const auto json = nlohmann::json::parse(res.body);
+            if (json.contains("data") && json["data"].is_array())
+               for (const auto& model : json["data"])
+                  if (model.contains("id") && model["id"].is_string())
+                     names.push_back(model["id"].get<std::string>());
+         } catch (const std::exception&) {
+         }
+   }
+
+   const std::string picked = pick_auto_model(names);
+   {
+      static std::mutex cache_mutex;
+      static std::map<std::string, std::string> cache;
+      std::lock_guard<std::mutex> lock(cache_mutex);
+      cache[key] = picked;
+   }
+   return picked;
+}
+
 std::string chat_completions_url(const Config& cfg, const std::string& default_base)
 {
    std::string base = cfg.api_base_url.empty() ? default_base : cfg.api_base_url;
@@ -310,11 +429,11 @@ public:
 
    bool is_configured() const override
    {
-      // fcc serves models locally without authentication, freellmapi too in
-      // its default keyless mode; openai and remote bases need a key.
-      if (name_ == "local" || name_ == "fcc" || name_ == "freellmapi")
-         return true;
-      return !config_.api_key.empty();
+      // Everything except OpenAI is reachable without a key on this machine
+      // (local servers, fcc, freellmapi, discovered custom endpoints).
+      if (name_ == "openai")
+         return !config_.api_key.empty();
+      return true;
    }
 
    AIResult call(const std::string& prompt) override
@@ -328,11 +447,29 @@ public:
       if (AIResult reach = ensure_local_reachable(); !reach.success)
          return reach;
 
+      const std::string base = config_.api_base_url.empty() ? default_base_ : config_.api_base_url;
+      if (name_ != "local" && base.empty()) {
+         AIResult r;
+         r.error_message = "API base URL missing for provider " + name_;
+         return r;
+      }
+
       const int timeout = config_.timeout_seconds > 0 ? config_.timeout_seconds : 180;
       const int predict = (name_ == "local")
          ? std::min(std::max(config_.max_tokens, 128), 192)
          : config_.max_tokens;
-      const std::string model = config_.model.empty() ? "llama3.1:latest" : config_.model;
+
+      std::string model = config_.model.empty() ? "auto" : config_.model;
+      if (is_auto_model(model)) {
+         const std::string auto_base = name_ == "local" ? local_base() : base;
+         model = resolve_auto_model(name_, auto_base, config_.api_key);
+         if (model.empty()) {
+            AIResult r;
+            r.error_message = "No model available for provider " + name_
+               + " (set Model explicitly or start the server)";
+            return r;
+         }
+      }
 
       nlohmann::json payload = {
          { "model", model },
@@ -371,7 +508,9 @@ public:
       HttpResult http = http_post_json(url, body, config_.api_key, timeout);
       if (name_ == "local" && http.body.empty() && http.curl_exit == 28)
          stop_local_model(model);
-      return parse_ai_response(http);
+      AIResult result = parse_ai_response(http);
+      result.model = model;
+      return result;
    }
 
    AIResult analyze_table(const TableAnalysis& analysis) override
@@ -446,19 +585,69 @@ std::string normalize_provider(const std::string& provider)
       return "freellmapi";
    if (p == "openai" || p == "gpt")
       return "openai";
+   if (p == "open-router" || p == "openrouter-ai")
+      return "openrouter";
+   if (p == "google" || p == "google-gemini" || p == "vertex")
+      return "gemini";
+   if (p == "grok")
+      return "xai";
+   if (p == "koboldcpp" || p == "kobold-cpp")
+      return "kobold";
+   if (p == "llama.cpp" || p == "llama-cpp" || p == "localai")
+      return "llamacpp";
+   if (p == "lm-studio")
+      return "lmstudio";
    return p;
 }
 
 std::string provider_default_base(const std::string& provider)
 {
    const std::string p = normalize_provider(provider);
+   if (p == "local")
+      return "http://127.0.0.1:11434"; // Ollama
    if (p == "freellmapi")
       return "http://127.0.0.1:3001/v1"; // local FreeLLMAPI router
    if (p == "fcc")
       return "http://127.0.0.1:8082/v1"; // local free-claude-code server
    if (p == "openai")
       return "https://api.openai.com/v1";
-   return "http://127.0.0.1:11434"; // Ollama
+   if (p == "groq")
+      return "https://api.groq.com/openai/v1";
+   if (p == "openrouter")
+      return "https://openrouter.ai/api/v1";
+   if (p == "mistral")
+      return "https://api.mistral.ai/v1";
+   if (p == "deepseek")
+      return "https://api.deepseek.com/v1";
+   if (p == "together")
+      return "https://api.together.xyz/v1";
+   if (p == "cerebras")
+      return "https://api.cerebras.ai/v1";
+   if (p == "xai")
+      return "https://api.x.ai/v1";
+   if (p == "gemini")
+      return "https://generativelanguage.googleapis.com/v1beta/openai";
+   // Endpoints discovered on this machine are named "custom:<port>".
+   if (p.rfind("custom:", 0) == 0)
+      return "http://127.0.0.1:" + p.substr(7) + "/v1";
+   if (p == "root" || p == "custom")
+      return "";
+   if (p == "lmstudio" || p == "llamacpp" || p == "vllm" || p == "textgen" || p == "kobold" || p == "jan"
+      || p == "gpt4all" || p == "openwebui" || p == "sglang")
+      return "http://127.0.0.1:1234/v1"; // best effort; the exact port is set by discovery
+   // Unknown provider: no guess, the user must set the base URL.
+   return "";
+}
+
+std::vector<std::string> known_providers()
+{
+   return {
+      // Local servers
+      "local", "fcc", "freellmapi", "lmstudio", "llamacpp", "vllm", "kobold", "jan", "gpt4all",
+      "openwebui", "sglang",
+      // Hosted, OpenAI-compatible
+      "openai", "groq", "openrouter", "mistral", "deepseek", "together", "cerebras", "xai", "gemini"
+   };
 }
 
 std::vector<ProviderProfile> Config::default_profiles()
@@ -565,6 +754,7 @@ Config Config::load(const std::string& config_path)
       if (j.contains("temperature")) cfg.temperature = j["temperature"].get<double>();
       if (j.contains("timeout_seconds")) cfg.timeout_seconds = j["timeout_seconds"].get<int>();
       if (j.contains("active_profile")) cfg.active_profile = j["active_profile"].get<std::string>();
+      if (j.contains("discover_local")) cfg.discover_local = j["discover_local"].get<bool>();
 
       if (j.contains("profiles") && j["profiles"].is_array()) {
          for (const auto& jp : j["profiles"]) {
@@ -638,6 +828,7 @@ bool Config::save(const std::string& config_path) const
       nlohmann::json j = {
          { "active_profile", copy.active_profile },
          { "profiles", list },
+         { "discover_local", discover_local },
          // Flat fields mirror the active profile: older builds and the CLI read them.
          { "api_provider", copy.api_provider },
          { "api_key", copy.api_key },
@@ -675,66 +866,8 @@ std::string Config::default_config_path()
 std::vector<std::string> list_models(const Config& config)
 {
    std::vector<std::string> names;
-   const auto push = [&names](const std::string& name) {
-      if (name.empty())
-         return;
-      if (std::find(names.begin(), names.end(), name) == names.end())
-         names.push_back(name);
-   };
-   const auto trim_slash = [](std::string base) {
-      while (!base.empty() && base.back() == '/')
-         base.pop_back();
-      return base;
-   };
-
-   const std::string provider = normalize_provider(config.api_provider);
-   const bool local = (provider == "local");
-
-   std::string base = trim_slash(config.api_base_url);
-   if (base.empty())
-      base = provider_default_base(provider);
-
-   if (local) {
-      // Ollama: only models pulled on this machine (+ the one currently loaded)
-      const HttpResult tags = http_get(base + "/api/tags", 3);
-      if (!tags.body.empty()) {
-         try {
-            const auto json = nlohmann::json::parse(tags.body);
-            if (json.contains("models") && json["models"].is_array())
-               for (const auto& model : json["models"])
-                  if (model.contains("name") && model["name"].is_string())
-                     push(model["name"].get<std::string>());
-         } catch (const std::exception&) {
-         }
-      }
-   } else {
-      // OpenAI-compatible endpoint of the active profile (key optional: fcc
-      // serves models without authentication, freellmapi needs one).
-      const HttpResult models = http_get(base + "/models", 4, config.api_key);
-      if (!models.body.empty()) {
-         try {
-            const auto json = nlohmann::json::parse(models.body);
-            if (json.contains("data") && json["data"].is_array())
-               for (const auto& model : json["data"])
-                  if (model.contains("id") && model["id"].is_string())
-                     push(model["id"].get<std::string>());
-         } catch (const std::exception&) {
-         }
-      }
-   }
-
-   // Friendly ids first (fcc exposes hundreds of "vendor/model" aliases), then
-   // alphabetical order, capped so the settings dropdown stays usable.
-   std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) {
-      const auto slash_a = std::count(a.begin(), a.end(), '/');
-      const auto slash_b = std::count(b.begin(), b.end(), '/');
-      if (slash_a != slash_b)
-         return slash_a < slash_b;
-      return a < b;
-   });
-   constexpr size_t MAX_LISTED_MODELS = 60;
-   if (names.size() > MAX_LISTED_MODELS)
-      names.resize(MAX_LISTED_MODELS);
+   for (const ModelSource& src : discover_models(config))
+      names.push_back(src.model);
    return names;
 }
 
