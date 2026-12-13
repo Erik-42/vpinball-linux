@@ -14,19 +14,38 @@ Les scripts VBS qui font `CreateObject("VPinMAME.Controller")` ou
 `CreateObject("PinUpPlayer.PinDisplay")` sont interceptés par ces plugins
 (`SetCOMObjectOverride`) — pas besoin de Wine pour le cas normal.
 
-## Guide PinUp System (Windows)
+## Installer PinUP System (PinUP Player)
 
-Les données PUP (packs de vidéos, overlays, dossier `PUPVideos`) viennent de
-PinUP System, installé sous Windows en suivant le guide officiel :
-[install_guide — PinUP Virtual Pinball System](https://www.nailbuster.com/wikipinup/doku.php?id=install_guide)
-(« Installing PinUP System v1.4 » : **STEP ONE** PinUP Player, **STEP TWO**
-PinUP Popper FrontEnd, optionnel).
+Le lecteur PUP vient du paquet officiel Windows. Pages amont :
+[install_guide](https://www.nailbuster.com/wikipinup/doku.php?id=install_guide) et, pour la
+version maintenue, [pinup_player_install](https://www.nailbuster.com/wikipinup/doku.php?id=pinup_player_install).
+`scripts/install-pinup-system.sh` télécharge ce paquet, l'extrait et le branche sur VPinball :
 
-Sous Linux, seul le lecteur **PinUP Player** a un équivalent (`plugins/pup`) :
-le guide sert à installer le pack côté Windows, puis à copier `PUPVideos` dans
-l'arborescence Linux (voir ci-dessous). Les étapes propres à Windows (mise à
-l'échelle DPI à 100 %, droits administrateur, `PinUpMenu.exe`, thèmes Popper)
-ne s'appliquent pas ici.
+```bash
+./scripts/install-pinup-system.sh                  # paquet officiel, données PUP
+./scripts/install-pinup-system.sh --full           # + binaires Windows et VLC (usage Wine)
+./scripts/install-pinup-system.sh --check          # ce qui est installé, sans rien changer
+./scripts/install-pinup-system.sh --offline ~/Téléchargements/PinUPPlayer_v150_2025.zip
+```
+
+Ce qui est posé :
+
+- `plugins/PinUPSystem/PUPVideos/<jeu>/` : les packs lus par le plugin `pup`. La fusion ne
+  supprime rien, les packs déjà présents (vos données locales) restent en place ;
+- `~/.config/vpinball/pup/pupvideos` → lien vers ce dossier, et les réglages `[Plugin.PUP]` de
+  `VPinballX.ini` (`Enable = 1`, `PUPFolder = ~/.config/vpinball/pup`) remplis uniquement s'ils
+  sont vides — une valeur existante qui fonctionne est conservée, une sauvegarde
+  `VPinballX.ini.pup-bak` est écrite avant toute modification ;
+- `plugins/PinUPSystem/README.linux.txt` : rappel de ce qui sert sous Linux.
+
+`vpinball-play` refait ce branchement en silence à chaque démarrage : un pack déposé à la main
+dans `PUPVideos/` est donc pris en compte sans relancer quoi que ce soit. Réglages : menu en jeu
+**F12 → Plugins → PUP**.
+
+Non repris : `PinUpPlayer.exe`, `PinUpDisplay.exe`, le VLC embarqué, les pilotes VPinMAME/B2S et
+le front-end **PinUP Popper** — ce sont des logiciels Windows. Les packs PUP sont joués
+nativement par `plugins/pup` ; `--full` installe malgré tout ces fichiers si vous voulez les
+lancer sous Wine.
 
 ## Données locales (ROMs / PUPVideos)
 

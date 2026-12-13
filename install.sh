@@ -85,6 +85,8 @@ sudo ln -sfn "../lib/vpinball/vpinball" "${BIN_DIR}/vpinball"
 sudo install -Dm755 "${SCRIPT_DIR}/scripts/vpinball-play.sh" "${BIN_DIR}/vpinball-play"
 sudo install -Dm755 "${SCRIPT_DIR}/scripts/vpinball-picker.py" "${LIB_DIR}/vpinball-picker.py"
 sudo install -Dm755 "${SCRIPT_DIR}/scripts/vpinball-help.py" "${LIB_DIR}/vpinball-help.py"
+sudo install -Dm755 "${SCRIPT_DIR}/scripts/setup-linux-bridges.sh" "${LIB_DIR}/setup-linux-bridges.sh"
+sudo install -Dm755 "${SCRIPT_DIR}/scripts/install-pinup-system.sh" "${LIB_DIR}/install-pinup-system.sh"
 
 # Bundled runtime libs (same directory as binary for $ORIGIN). The vendored runtime libraries keep
 # the versioned sonames the binary is linked against, the build tree only holds flat copies.

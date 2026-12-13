@@ -205,11 +205,17 @@ Pas de port des EXE Windows : utilisez les plugins Linux (`pinmame`, `pup`,
 
 Détails : [LINUX_WINDOWS_BRIDGES.md](LINUX_WINDOWS_BRIDGES.md).
 
-Les packs PUP viennent de PinUP System (Windows), à installer en suivant le
-guide officiel :
-[install_guide — PinUP Virtual Pinball System](https://www.nailbuster.com/wikipinup/doku.php?id=install_guide).
-Sous Linux seul PinUP Player est repris (`plugins/pup`), à partir du dossier
-`PUPVideos` installé de l'autre côté.
+Les packs PUP viennent du paquet officiel PinUP System (Windows) : le script
+le télécharge, l'extrait et le branche sur le plugin Linux `pup`.
+
+```bash
+./scripts/install-pinup-system.sh        # paquet officiel + réglages [Plugin.PUP]
+./scripts/install-pinup-system.sh --check
+```
+
+Le front-end PinUP Popper reste un logiciel Windows (non porté) ; les packs PUP,
+eux, sont joués nativement. Détails et lien du guide amont :
+[LINUX_WINDOWS_BRIDGES.md](LINUX_WINDOWS_BRIDGES.md).
 
 ## Activer / désactiver les plugins depuis l'éditeur
 

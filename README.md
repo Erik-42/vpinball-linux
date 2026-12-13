@@ -28,6 +28,8 @@ Upstream Visual Pinball was started by Randy Davis, open-sourced in 2010, and is
 - **Play & edit on Linux**: BGFX build, `vpinball-play` table picker, live edit (`-LiveEdit`).
 - **Plugins ready**: PinMAME, B2S, FlexDMD, DOF, AltSound, PUP, Serum, AlphaDMD, and more (`plugin-*.so`).
 - **Packaging**: portable stage, `.deb`, play/editor AppImages published on GitHub Releases.
+- **PinUP ready**: `scripts/install-pinup-system.sh` installs the official PinUP Player package
+  and wires its PUP packs to the native `pup` plugin.
 - **Windows bridges**: local ROMs / PUPVideos wired to Linux plugins (see [docs/LINUX_WINDOWS_BRIDGES.md](docs/LINUX_WINDOWS_BRIDGES.md)).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -90,6 +92,7 @@ chmod +x dist/VPinballX-*.AppImage
 vpinball-play              # help + table picker (Esc returns to the list)
 vpinball -LiveEdit
 vpinball -Play /path/to/table.vpx
+./scripts/install-pinup-system.sh   # PinUP Player package → pup plugin (once)
 ```
 
 The picker lists known tables next to a search field, with a star column for
@@ -214,6 +217,7 @@ In-game: **F12** = options / menu, **Esc** = leave table.
 | `docs/` | Linux install, changelog, physics, hotkeys, … |
 | `scripts/` | `Controller.vbs`, `core.vbs`, system VBS |
 | `tables/` | Sample tables (e.g. `exampleTable`) |
+| `plugins/PinUPSystem/` | PinUP Player data installed by `install-pinup-system.sh` (`PUPVideos/`), local only |
 
 Windows-only packs (`PinUPSystem`, `VPinMAME` EXE/DLL, `XDMD`) are **not** in git or packages. Use Linux plugins + `./scripts/setup-linux-bridges.sh` for local ROMs / PUPVideos.
 
@@ -235,11 +239,12 @@ Windows-only packs (`PinUPSystem`, `VPinMAME` EXE/DLL, `XDMD`) are **not** in gi
 - [docs/LINUX_WINDOWS_BRIDGES.md](docs/LINUX_WINDOWS_BRIDGES.md)
 - [docs/IA_ASSISTANT_PLUGIN.md](docs/IA_ASSISTANT_PLUGIN.md)
 - Plugin IA Assistant: [plugins/iaassistant/README.md](plugins/iaassistant/README.md) · [NOTICE.md](plugins/iaassistant/NOTICE.md)
-- PinUp System / PinUP Player install guide (upstream, Windows):
-  [nailbuster.com/wikipinup — install_guide](https://www.nailbuster.com/wikipinup/doku.php?id=install_guide)
-  — used to install the PUP data (`PUPVideos`, video packs) that the Linux `pup`
-  plugin reads; the installer, `PinUpMenu.exe` and the Popper front-end are
-  Windows-only and not ported.
+- PinUP System: `./scripts/install-pinup-system.sh` installs the official
+  [PinUP Player package](https://www.nailbuster.com/wikipinup/doku.php?id=pinup_player_install)
+  (`--check`, `--full`, `--offline`) into `plugins/PinUPSystem`, wires the packs to
+  the native `pup` plugin and fills `[Plugin.PUP]`; see
+  [docs/LINUX_WINDOWS_BRIDGES.md](docs/LINUX_WINDOWS_BRIDGES.md). The front-end
+  PinUP Popper and the Windows binaries are not ported.
 - Community wiki (unofficial): [dekay/vpinball-wiki](https://github.com/dekay/vpinball-wiki).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>

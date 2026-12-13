@@ -794,6 +794,24 @@ choose_table() {
    return 0
 }
 
+# Wire local Windows data packs (PinMAME ROMs, PUPVideos) to the Linux plugin paths, so a table
+# with a PUP pack works without running the setup script by hand. Silent, idempotent, best effort.
+ensure_linux_bridges() {
+   local helper
+   for helper in \
+      "${APP_DIR}/setup-linux-bridges.sh" \
+      "${APP_DIR}/scripts/setup-linux-bridges.sh" \
+      "${SCRIPT_DIR}/setup-linux-bridges.sh" \
+      "${SCRIPT_DIR}/scripts/setup-linux-bridges.sh"
+   do
+      if [[ -f "${helper}" ]]; then
+         bash "${helper}" --quiet >/dev/null 2>&1 || true
+         return 0
+      fi
+   done
+   return 0
+}
+
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
    printf '%s\n' "${HELP_TEXT}"
    exit 0
@@ -802,6 +820,8 @@ fi
 if [[ $# -ge 1 && -n "${1}" ]]; then
    exec "${VPINBALL_BIN}" -Play "$@"
 fi
+
+ensure_linux_bridges
 
 # Aide : Quitter / Échap arrête ici, « Éditeur » lance l'éditeur.
 help_rc=0

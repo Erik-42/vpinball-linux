@@ -108,6 +108,9 @@ cp "${ROOT}/scripts/vpinball-help.txt" "${OUT_DIR}/docs/vpinball-help.txt"
 install -Dm755 "${ROOT}/scripts/vpinball-play.sh" "${OUT_DIR}/vpinball-play"
 install -Dm755 "${ROOT}/scripts/vpinball-picker.py" "${OUT_DIR}/vpinball-picker.py"
 install -Dm755 "${ROOT}/scripts/vpinball-help.py" "${OUT_DIR}/vpinball-help.py"
+# Windows data pack wiring (PinMAME ROMs, PUPVideos) and the PinUP System installer
+install -Dm755 "${ROOT}/scripts/setup-linux-bridges.sh" "${OUT_DIR}/setup-linux-bridges.sh"
+install -Dm755 "${ROOT}/scripts/install-pinup-system.sh" "${OUT_DIR}/install-pinup-system.sh"
 
 # Plugins next to the binary ($ORIGIN/plugins) — required by SS / VPM tables
 # Windows-only trees (PinUPSystem, VPinMAME EXE/DLL, XDMD) are skipped (no plugin-*.so).

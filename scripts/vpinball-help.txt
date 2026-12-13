@@ -130,9 +130,11 @@ Les touches sont modifiables dans les réglages en jeu (F12).
 
 PUP / PINUP SYSTEM
 ------------------
-  Les vidéos PUP viennent de PinUP System, installé sous Windows.
-  Sous Linux, seul PinUP Player est repris (plugins/pup), à partir du
-  dossier PUPVideos installé de l'autre côté.
-  Guide officiel :
-  https://www.nailbuster.com/wikipinup/doku.php?id=install_guide
+  Le lecteur PUP est natif (plugins/pup) ; ses packs viennent du paquet
+  officiel PinUP System :
+    ./scripts/install-pinup-system.sh
+  Il télécharge le paquet, range les packs dans plugins/PinUPSystem/PUPVideos
+  et règle le plugin (F12 → Plugins → PUP).
+  Guide amont :
+  https://www.nailbuster.com/wikipinup/doku.php?id=pinup_player_install
   Détails : docs/LINUX_WINDOWS_BRIDGES.md
