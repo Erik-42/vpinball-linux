@@ -47,6 +47,34 @@ le front-end **PinUP Popper** — ce sont des logiciels Windows. Les packs PUP s
 nativement par `plugins/pup` ; `--full` installe malgré tout ces fichiers si vous voulez les
 lancer sous Wine.
 
+## Utiliser un pack PUP dans VPinball
+
+1. Paquet installé (section ci-dessus) : les packs vivent dans
+   `plugins/PinUPSystem/PUPVideos/`.
+2. Ranger le pack sous le nom que la table transmet au player — en pratique le nom de ROM
+   PinMAME (`afm_113b`, `mb_106b`, …). Deux emplacements possibles, le premier trouvé gagne :
+   - à côté de la table : `pupvideos/<rom>/` (pratique pour une seule table) ;
+   - global : `plugins/PinUPSystem/PUPVideos/<rom>/` (ou `<namespace>/<rom>/`).
+3. Lancer la table normalement (`vpinball-play`) : le plugin `pup` intercepte
+   `PinUpPlayer.PinDisplay` dans le script, donc le pack est joué sans rien installer côté
+   Windows. Il lit le fichier `.pup` du pack et affiche les vidéos dans ses propres fenêtres
+   (backglass, écran DMD, topper).
+4. Régler en jeu : **F12 → Plugins → PUP**
+   - **PinUp Player Folder** (`PUPFolder`) : racine qui contient `pupvideos` — posée par le
+     script sur `~/.config/vpinball/pup` ;
+   - **Main Volume**, et les marges **Backglass / ScoreView / Topper** si les vidéos débordent
+     de leur écran.
+5. Vérifier dans `~/.local/share/VPinballX/10.8/vpinball.log` :
+
+   | Ligne du log | Signification |
+   |---|---|
+   | `PUP path: …/pupvideos/<rom>` | pack trouvé et chargé |
+   | `No global PUP folder configured` | `PUPFolder` vide : seul `pupvideos/` à côté de la table est lu |
+   | `PUP folder was not found (settings is '…')` | chemin de `PUPFolder` invalide |
+
+Un pack PUP n'est fait que de vidéos et d'un `.pup` : les packs prévus pour `PinUpPlayer.exe`
+fonctionnent tels quels, sans Wine.
+
 ## Données locales (ROMs / PUPVideos)
 
 Gardez les dossiers Windows **en local uniquement** (ignorés par git). Le script

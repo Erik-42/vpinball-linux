@@ -242,7 +242,10 @@ Windows-only packs (`PinUPSystem`, `VPinMAME` EXE/DLL, `XDMD`) are **not** in gi
 - PinUP System: `./scripts/install-pinup-system.sh` installs the official
   [PinUP Player package](https://www.nailbuster.com/wikipinup/doku.php?id=pinup_player_install)
   (`--check`, `--full`, `--offline`) into `plugins/PinUPSystem`, wires the packs to
-  the native `pup` plugin and fills `[Plugin.PUP]`; see
+  the native `pup` plugin and fills `[Plugin.PUP]`. Usage: one folder per game named
+  after its ROM under `PUPVideos/` (or `pupvideos/` next to the table), then
+  **F12 → Plugins → PUP** for the global folder, volume and screen margins — the
+  start-up log prints `PUP path: …` when a pack is picked up. Details:
   [docs/LINUX_WINDOWS_BRIDGES.md](docs/LINUX_WINDOWS_BRIDGES.md). The front-end
   PinUP Popper and the Windows binaries are not ported.
 - Community wiki (unofficial): [dekay/vpinball-wiki](https://github.com/dekay/vpinball-wiki).

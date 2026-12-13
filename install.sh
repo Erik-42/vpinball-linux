@@ -125,6 +125,13 @@ PLUGINS_BUNDLE_SRC="${SCRIPT_DIR}/plugins"
 if [[ -d "${PLUGINS_BUNDLE_SRC}" ]]; then
    sudo bash "${SCRIPT_DIR}/scripts/bundle-plugins.sh" "${LIB_DIR}/plugins" "${PLUGINS_BUNDLE_SRC}"
 fi
+# Sample plugins that are no longer part of the project: drop them from an older install
+for stale in helloscript helloworld; do
+   if [[ -d "${LIB_DIR}/plugins/${stale}" ]]; then
+      sudo rm -rf "${LIB_DIR}/plugins/${stale}"
+      echo "Retiré (plugin obsolète): ${LIB_DIR}/plugins/${stale}"
+   fi
+done
 DOCS_BUNDLE_SRC="${SCRIPT_DIR}/docs"
 [[ -d "${DOCS_BUNDLE_SRC}" ]] || DOCS_BUNDLE_SRC="${DOCS_SRC}"
 if [[ -d "${DOCS_BUNDLE_SRC}" ]]; then
