@@ -1490,7 +1490,8 @@ HRESULT PinTable::LoadGameFromFilename(const std::filesystem::path &filename, VP
 
    // Warn if the backdrop used by the active view mode references an image that is not in the
    // table: it would render black. An empty name or the "<None>" sentinel means no backdrop is set.
-   if (const string& bg = m_BG_image[GetViewMode()];
+   // A metadata only load did not read the images: every name would look missing.
+   if (const string& bg = m_BG_image[GetViewMode()]; !m_loadingStoppedEarly &&
        !bg.empty() && !StrCompareNoCase(bg, g_szNoneSelection) && GetImage(bg) == nullptr) {
       PLOGW << "Backdrop image '" << bg << "' set for the active view mode was not found in the table (renders black)";
    }
