@@ -95,6 +95,15 @@ vpinball -Play /path/to/table.vpx      # .vpx, .vpz and .vpt tables
 ./scripts/install-pinup-system.sh   # PinUP Player package → pup plugin (once)
 ```
 
+Before a table starts, the launcher reads the ROM set its script declares
+(`cGameName = "mtl_164c"`): when PinMAME has no such set in `~/.pinmame/roms`
+(`PINMAME_HOME`), in `roms/` next to the table or in `VPINBALL_PINMAME_ROMS`,
+it says so and offers **Lancer quand même** or **Retour à la liste**. Without
+that ROM, PinMAME starts anyway with an empty image and its ARM emulation
+crashes the engine a second later (`SIGSEGV` in `at91_execute`). The answer is
+remembered per table in `~/.local/share/VPinballX/table-roms.tsv`, so a table
+is only read once.
+
 The picker lists known tables next to a search field, with a star column for
 favorites, the **Highscore** and **Joueur** columns, the **★ Favoris** and
 **Infos** buttons and the sort menu **Tri** above the list, and the buttons

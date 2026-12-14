@@ -173,6 +173,9 @@ CHOISIR UNE TABLE
 14. Le menu « Tri » classe la liste : Défaut, Nom A→Z / Z→A, date du
     fichier, dernière partie ou nombre de parties ; les favorites
     restent en tête.
+15. Si le ROM PinMAME de la table manque (~/.pinmame/roms), une fenêtre le
+    signale avant de lancer : installez le .zip, ou lancez quand même
+    (PinMAME démarre sans ROM et le moteur plante).
 
 ÉDITEUR
 Le bouton « Éditeur » en bas de cette fenêtre ouvre l'éditeur de tables
@@ -739,6 +742,87 @@ notify_user() {
    fi
 }
 
+# Two-button question; returns 0 for the first answer.
+ask_yes_no() {
+   local title="$1" text="$2" yes="$3" no="$4" answer=""
+   if command -v zenity >/dev/null 2>&1; then
+      zenity --question --title="${title}" --width=560 --text="${text}" \
+         --ok-label="${yes}" --cancel-label="${no}" 2>/dev/null && return 0
+      return 1
+   elif command -v kdialog >/dev/null 2>&1; then
+      kdialog --title "${title}" --yesno "${text}" \
+         --yes-label "${yes}" --no-label "${no}" 2>/dev/null && return 0
+      return 1
+   elif command -v yad >/dev/null 2>&1; then
+      yad --title="${title}" --image=dialog-question --text="${text}" \
+         --button="${no}:1" --button="${yes}:0" --width=560 2>/dev/null && return 0
+      return 1
+   fi
+   printf '%s : %s [o/N] ' "${title}" "${text}" >&2
+   read -r answer
+   [[ "${answer}" == [oOyY]* ]]
+}
+
+# ------------------------------------------------------------------ PinMAME
+# A table script names the ROM set it needs: cGameName = "rom". When that set
+# is missing, PinMAME starts anyway with an empty ROM and its ARM emulation
+# crashes the engine a second later (SIGSEGV in at91_execute), so the launcher
+# says it first. The answer is cached per table, so a table is only read once.
+ROM_CACHE_FILE="${STATE_DIR}/table-roms.tsv"
+
+# Prints the ROM set a table needs; empty when the table does not use PinMAME.
+table_rom_name() {
+   local table="$1" mtime cached rom=""
+   [[ -n "${table}" && -f "${table}" ]] || return 0
+   mtime="$(stat -c %Y -- "${table}" 2>/dev/null || printf 0)"
+
+   if [[ -f "${ROM_CACHE_FILE}" ]]; then
+      cached="$(awk -F'\t' -v p="${table}" -v m="${mtime}" \
+         '$1 == p && $2 == m { print $3; exit }' "${ROM_CACHE_FILE}" 2>/dev/null)"
+      if [[ -n "${cached}" ]]; then
+         [[ "${cached}" == "-" ]] || printf '%s' "${cached}"
+         return 0
+      fi
+   fi
+
+   # Only tables that drive PinMAME: an EM table may reuse cGameName for
+   # something else, and its "missing ROM" would be a false alarm.
+   if LC_ALL=C grep -a -q -m 1 -e 'vpinmame\.controller' -e 'LoadVPM' -- "${table}" 2>/dev/null; then
+      rom="$(LC_ALL=C grep -a -o -m 1 -e 'cGameName[[:space:]]*=[[:space:]]*"[A-Za-z0-9_]\{1,40\}"' \
+         -- "${table}" 2>/dev/null | head -1 | sed -e 's/.*"\(.*\)"/\1/')"
+   fi
+
+   if [[ -f "${ROM_CACHE_FILE}" ]]; then
+      grep -v -F -e "${table}"$'\t' -- "${ROM_CACHE_FILE}" > "${ROM_CACHE_FILE}.tmp" 2>/dev/null || true
+      mv -f "${ROM_CACHE_FILE}.tmp" "${ROM_CACHE_FILE}" 2>/dev/null || true
+   fi
+   printf '%s\t%s\t%s\n' "${table}" "${mtime}" "${rom:--}" >> "${ROM_CACHE_FILE}" 2>/dev/null || true
+   printf '%s' "${rom}"
+   return 0
+}
+
+# Returns 0 when the ROM set is found where PinMAME looks for it.
+rom_set_available() {
+   local rom="$1" table="$2" dir table_dir
+   local -a dirs=()
+   [[ -n "${rom}" ]] || return 0
+   table_dir="$(dirname "${table}")"
+   [[ -n "${VPINBALL_PINMAME_ROMS:-}" ]] && dirs+=("${VPINBALL_PINMAME_ROMS}")
+   dirs+=(
+      "${PINMAME_HOME:-${HOME}/.pinmame}/roms"
+      "${PINMAME_HOME:-${HOME}/.pinmame}"
+      "${table_dir}/roms"
+      "${table_dir}"
+   )
+   for dir in "${dirs[@]}"; do
+      [[ -n "${dir}" && -d "${dir}" ]] || continue
+      if [[ -f "${dir}/${rom}.zip" || -f "${dir}/${rom}.ZIP" ]]; then
+         return 0
+      fi
+   done
+   return 1
+}
+
 # Warn when a table picked from the file dialog is already known: same path in
 # the list, or another copy with the same name and size (a likely duplicate).
 warn_if_listed() {
@@ -1038,6 +1122,23 @@ while true; do
       play_future_pinball "${TABLE}" || GAME_STATUS=$?
       record_game "${TABLE}" "${GAME_START}" "$(date +%s)" "${GAME_STATUS}"
       continue
+   fi
+
+   # ROM PinMAME absente : l'émulation démarre sans elle et le moteur plante.
+   rom="$(table_rom_name "${TABLE}")"
+   if [[ -n "${rom}" ]] && ! rom_set_available "${rom}" "${TABLE}"; then
+      roms_dir="${PINMAME_HOME:-${HOME}/.pinmame}/roms"
+      message="La table demande le ROM « ${rom} » de PinMAME.
+
+Il n'est pas dans ${roms_dir} : PinMAME démarre sans lui et le moteur plante
+(SIGSEGV) une seconde après le lancement de la table.
+
+Installez ${rom}.zip dans ${roms_dir}, ou changez cGameName dans le script
+de la table pour un ROM que vous avez."
+      if ! ask_yes_no "ROM PinMAME manquante" "${message}" \
+         "Lancer quand même" "Retour à la liste"; then
+         continue
+      fi
    fi
 
    TABLE="$(ensure_writable_table "${TABLE}")"
