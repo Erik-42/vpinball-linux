@@ -5,6 +5,7 @@
 #include "imgui/imgui.h"
 
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <mutex>
 #include <string>
@@ -54,16 +55,19 @@ private:
       Role role = Role::User;
       string text;
       string when; // "HH:MM" shown above the bubble, empty for the welcome line
+      string meta; // what produced the line: provider, model and duration ("4,2 s · fcc · …")
    };
 
    void RenderToolbar();
-   void RenderChatLine(const ChatLine &line, int id, float dpi);
+   void RenderChatLine(const ChatLine &line, int id, float dpi, bool pending = false);
+   void RenderPendingLine(float dpi);
    void RenderComposer(float dpi);
    void SendCurrentPrompt();
    void RunLastReplyAsScript();
    void CopyLastAssistantReply() const;
    string BuildTableContext() const;
    string BuildSelectionContext() const;
+   void AttachTableContextIfMissing();
    void DrainPendingReplies();
    bool AtBottom() const;
 
@@ -77,6 +81,14 @@ private:
    std::atomic<bool> m_alive { true };
    bool m_scrollToBottom = true;
    bool m_focusInput = false;
+
+   // Request in progress: the window shows what is waiting, for whom and since when, so a slow
+   // model never looks like a click that did nothing.
+   std::chrono::steady_clock::time_point m_requestStart;
+   bool m_requestPending = false;
+   string m_requestProvider = "local"; // provider and model (or "auto") of that request
+   string m_requestModel = "auto";
+   size_t m_requestChars = 0; // size of what was sent
 
    mutable std::mutex m_pendingMutex;
    std::vector<ChatLine> m_pending; // Filled by worker threads, drained on UI thread

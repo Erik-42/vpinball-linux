@@ -312,6 +312,21 @@ for an analysis or for improvement suggestions, copies the last reply, runs it
 as a table script, **applies its actions to the table**, or clears the
 conversation. The window renders in the editor and in game.
 
+The first message attaches the table on its own (metadata, parts, script, once
+per chat): a system line says how much was sent, so a plain question no longer
+comes back with "I can't see the table". While a request runs, nothing looks
+idle: the window title counts the seconds (`Assistant IA — 12 s…`), a bubble on
+the assistant side reads **The assistant is writing** with moving dots and the
+provider and model that answer, a status line under the chat gives the provider
+and how many characters were sent, the field is disabled and its button reads
+**Waiting for the reply**. Every reply carries its header — duration, provider,
+model (`4,2 s · fcc · claude-haiku-4-5`) — and keeps it after the fact. A
+failure shows in a red bubble with the reason and is also pushed as a
+notification, as the other editor messages are; a reply that lands while the
+chat is closed announces itself the same way. The configured **Max tokens** is
+used as is (a value under 128 is raised to 512): replies are not cut short any
+more.
+
 **Tools → IA Assistant → Preferences…** chooses the connection: provider
 (Ollama, LM Studio, llama.cpp, OpenAI, Groq, OpenRouter, Mistral, DeepSeek, …),
 endpoint, **API key**, model (with a **List models** button that queries the

@@ -47,6 +47,21 @@ namespace
       return buffer;
    }
 
+   // Short human duration for the pending bubble and the reply header ("1,4 s", "12 s", "2 min 5 s").
+   string FormatSeconds(const double seconds)
+   {
+      char buffer[32];
+      if (seconds < 10.)
+         snprintf(buffer, sizeof(buffer), "%.1f s", seconds);
+      else if (seconds < 60.)
+         snprintf(buffer, sizeof(buffer), "%d s", static_cast<int>(seconds));
+      else
+         snprintf(buffer, sizeof(buffer), "%d min %02d s", static_cast<int>(seconds) / 60, static_cast<int>(seconds) % 60);
+      string text(buffer);
+      std::ranges::replace(text, '.', ','); // French decimal separator, as the rest of the UI
+      return text;
+   }
+
    // Instruction sent with every request so the model knows how to modify the table. Kept in
    // English: it is read by the model, not by the user, and stays short to leave room for the
    // context (models with a small window are the common case).
@@ -327,6 +342,13 @@ string IAAssistantUI::BuildSelectionContext() const
 
 void IAAssistantUI::InjectTableContext()
 {
+   // The first message attaches the table on its own: appending it a second time doubled the
+   // payload sent to the model (and ate its window for nothing)
+   if (m_context.find("Table file: ") != string::npos)
+   {
+      m_liveUI.PushNotification(Tr("AI: table context already attached"), 2500);
+      return;
+   }
    AppendContext(BuildTableContext());
    m_liveUI.PushNotification(Tr("AI: table context attached"), 2500);
 }
@@ -362,9 +384,35 @@ void IAAssistantUI::DrainPendingReplies()
    }
    if (pending.empty())
       return;
+   m_requestPending = false;
    for (auto &line : pending)
+   {
+      // The panel may be scrolled up (or hidden behind the playfield): an error has to be
+      // visible without looking for the red bubble, and a reply that landed while the chat was
+      // closed announces itself instead of waiting to be found.
+      if (line.role == ChatLine::Role::Error)
+         m_liveUI.PushNotification(string(Tr("AI: ")) + line.text.substr(0, 200), 6000);
+      else if (line.role == ChatLine::Role::Assistant && !m_isOpened)
+         m_liveUI.PushNotification(Tr("AI: the reply is ready"), 4000);
       m_chat.push_back(std::move(line));
+   }
    m_scrollToBottom = true;
+}
+
+void IAAssistantUI::AttachTableContextIfMissing()
+{
+   if (!m_context.empty())
+      return;
+   string context = BuildTableContext();
+   if (context.empty())
+      return; // no table open: nothing to describe
+   m_context = std::move(context);
+   const size_t chars = m_context.size();
+   const size_t lines = std::ranges::count(m_context, '\n');
+   char buffer[256];
+   snprintf(buffer, sizeof(buffer), Tr("Table context attached automatically (%zu characters, %zu lines): the assistant sees the metadata, the parts and the script."), chars,
+      lines);
+   m_chat.push_back({ ChatLine::Role::System, buffer, NowStamp(), Tr("automatic") });
 }
 
 void IAAssistantUI::SendCurrentPrompt()
@@ -381,7 +429,11 @@ void IAAssistantUI::SendCurrentPrompt()
    if (prompt.empty())
       return;
 
-   m_chat.push_back({ ChatLine::Role::User, prompt, NowStamp() });
+   // Without a context the model answers that it cannot see the table: attach it on the first
+   // message instead of waiting for the layers button.
+   AttachTableContextIfMissing();
+
+   m_chat.push_back({ ChatLine::Role::User, prompt, NowStamp(), {} });
    m_input.clear();
    m_scrollToBottom = true;
 
@@ -391,18 +443,29 @@ void IAAssistantUI::SendCurrentPrompt()
       full += "Context:\n" + m_context + "\n\n";
    full += "Request:\n" + prompt;
 
+   // What the pending bubble announces: who is asked, and how much is sent. Read here so the
+   // panel can show it before the worker has resolved the model.
+   const iaassistant::Config shown = iaassistant::Config::load(iaassistant::Config::default_config_path());
+   m_requestProvider = shown.api_provider.empty() ? "local" : shown.api_provider;
+   m_requestModel = shown.model.empty() ? "auto" : shown.model;
+   m_requestChars = full.size();
+   m_requestStart = std::chrono::steady_clock::now();
+   m_requestPending = true;
    m_busy = true;
 
    std::thread([this, full]() {
+      const auto started = std::chrono::steady_clock::now();
       iaassistant::Config cfg = iaassistant::Config::load(iaassistant::Config::default_config_path());
       if (cfg.api_provider.empty())
          cfg.api_provider = "local";
       if (cfg.timeout_seconds < 60)
          cfg.timeout_seconds = 180;
-      if (cfg.max_tokens > 128)
-         cfg.max_tokens = 96;
+      if (cfg.max_tokens < 128)
+         cfg.max_tokens = 512; // the configured budget is the answer length: do not cut it short
       auto client = iaassistant::create_client(cfg);
+      const string provider = client->provider_name();
       iaassistant::AIResult result = client->call(full);
+      const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
 
       ChatLine line;
       if (!result.success)
@@ -416,6 +479,7 @@ void IAAssistantUI::SendCurrentPrompt()
          line.text = result.response;
       }
       line.when = NowStamp();
+      line.meta = FormatSeconds(seconds) + " · " + provider + " · " + (result.model.empty() ? "auto"s : result.model);
 
       if (m_alive.load())
       {
@@ -818,7 +882,7 @@ void IAAssistantUI::RenderToolbar()
    }
 }
 
-void IAAssistantUI::RenderChatLine(const ChatLine &line, const int id, const float dpi)
+void IAAssistantUI::RenderChatLine(const ChatLine &line, const int id, const float dpi, const bool pending)
 {
    const char *author = nullptr;
    ImVec4 authorColor;
@@ -833,7 +897,7 @@ void IAAssistantUI::RenderChatLine(const ChatLine &line, const int id, const flo
    case ChatLine::Role::Assistant:
       author = Tr("Assistant");
       authorColor = ImVec4(0.60f, 0.85f, 0.64f, 1.f);
-      background = ImGui::GetColorU32(ImVec4(0.19f, 0.23f, 0.19f, 1.f));
+      background = ImGui::GetColorU32(pending ? ImVec4(0.15f, 0.19f, 0.15f, 1.f) : ImVec4(0.19f, 0.23f, 0.19f, 1.f));
       break;
    case ChatLine::Role::Error:
       author = Tr("Error");
@@ -854,7 +918,11 @@ void IAAssistantUI::RenderChatLine(const ChatLine &line, const int id, const flo
    const float maxBubble = std::max(160.f * dpi, avail * 0.82f);
    const float wrap = maxBubble - 2.f * pad;
 
-   const string header = line.when.empty() ? string(author) : string(author) + "  " + line.when;
+   string header = line.when.empty() ? string(author) : string(author) + "  " + line.when;
+   if (!line.meta.empty())
+      header += "  ·  " + line.meta;
+   if (pending)
+      header = string(TrIcon(ICON_LC_TIMER, author)) + "  " + line.meta;
    const float headerWidth = ImGui::CalcTextSize(header.c_str()).x;
    if (right)
       ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.f, avail - headerWidth));
@@ -884,6 +952,26 @@ void IAAssistantUI::RenderChatLine(const ChatLine &line, const int id, const flo
    ImGui::Dummy(ImVec2(0.f, 2.f * dpi));
 }
 
+// The request is running: a bubble on the assistant side that says who is asked, since when and
+// how much was sent, with the dots moving so the panel is visibly alive (a static line looked like
+// a click that did nothing, especially with a slow model).
+void IAAssistantUI::RenderPendingLine(const float dpi)
+{
+   static const char *const dots[] = { "", ".", "..", "..." };
+   const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_requestStart).count();
+   const int step = std::min(3, static_cast<int>(elapsed * 2.5));
+
+   ChatLine line;
+   line.role = ChatLine::Role::Assistant;
+   char buffer[512];
+   snprintf(buffer, sizeof(buffer), "%s%s\n%s", Tr("The assistant is writing"), dots[step],
+      Tr("the field is disabled until the reply lands"));
+   line.text = buffer;
+   snprintf(buffer, sizeof(buffer), "%s · %s · %s", FormatSeconds(elapsed).c_str(), m_requestProvider.c_str(), m_requestModel.c_str());
+   line.meta = buffer;
+   RenderChatLine(line, -1, dpi, true);
+}
+
 void IAAssistantUI::RenderComposer(const float dpi)
 {
    const ImGuiStyle &style = ImGui::GetStyle();
@@ -907,9 +995,10 @@ void IAAssistantUI::RenderComposer(const float dpi)
       ImGui::GetWindowDrawList()->AddText(ImVec2(inputPos.x + style.FramePadding.x + 2.f, inputPos.y + style.FramePadding.y),
          ImGui::GetColorU32(ImGuiCol_TextDisabled), Tr("Message the assistant…"));
 
-   const bool clicked = ImGui::Button(TrIcon(ICON_LC_ARROW_UP, "Send").c_str());
+   // While a request runs the button says so instead of greying out an unexplained "Send"
+   const bool clicked = ImGui::Button(m_busy.load() ? TrIcon(ICON_LC_TIMER, "Waiting for the reply…").c_str() : TrIcon(ICON_LC_ARROW_UP, "Send").c_str());
    ImGui::SameLine();
-   ImGui::TextDisabled("%s", Tr("Enter sends, Shift+Enter starts a new line"));
+   ImGui::TextDisabled("%s", m_busy.load() ? Tr("the answer arrives in the chat below") : Tr("Enter sends, Shift+Enter starts a new line"));
    ImGui::EndDisabled();
 
    if ((submitted || clicked) && !m_busy.load())
@@ -921,10 +1010,11 @@ void IAAssistantUI::RenderComposer(const float dpi)
 
 void IAAssistantUI::Update()
 {
+   // The replies are drained even when the panel is hidden: a request started before closing the
+   // chat still ends with its answer (or its error notification) instead of staying pending.
+   DrainPendingReplies();
    if (!m_isOpened)
       return;
-
-   DrainPendingReplies();
 
    const float dpi = m_liveUI.GetDPI();
    // Default dock: right edge of the playfield, never over the centre.
@@ -936,7 +1026,12 @@ void IAAssistantUI::Update()
       ImGuiCond_FirstUseEver);
    ImGui::SetNextWindowSize(ImVec2(panelWidth, panelHeight), ImGuiCond_FirstUseEver);
    bool open = true;
-   const string title = TrIcon(ICON_LC_ATOM, "AI Assistant") + "###iaassistant";
+   const bool busy = m_busy.load();
+   string header = TrIcon(ICON_LC_ATOM, "AI Assistant");
+   if (busy && m_requestPending)
+      // The title itself says a request is running, even when the bubble is scrolled away
+      header += "  —  " + FormatSeconds(std::chrono::duration<double>(std::chrono::steady_clock::now() - m_requestStart).count()) + "…";
+   const string title = header + "###iaassistant";
    if (ImGui::Begin(title.c_str(), &open))
    {
       RenderToolbar();
@@ -949,8 +1044,8 @@ void IAAssistantUI::Update()
       {
          for (size_t i = 0; i < m_chat.size(); ++i)
             RenderChatLine(m_chat[i], static_cast<int>(i), dpi);
-         if (m_busy.load())
-            ImGui::TextDisabled("%s  %s", ICON_LC_TIMER, Tr("The assistant is writing…"));
+         if (busy && m_requestPending)
+            RenderPendingLine(dpi);
          if (m_scrollToBottom || AtBottom())
          {
             ImGui::SetScrollHereY(1.f);
@@ -959,6 +1054,14 @@ void IAAssistantUI::Update()
       }
       ImGui::EndChild();
 
+      if (busy && m_requestPending)
+      {
+         // What is sent, where, and since when: the panel never looks idle during a request
+         char status[256];
+         snprintf(status, sizeof(status), "%s %s · %s · %zu %s", ICON_LC_TIMER, Tr("Request in progress"), m_requestProvider.c_str(), m_requestChars,
+            Tr("characters sent"));
+         ImGui::TextDisabled("%s", status);
+      }
       RenderComposer(dpi);
    }
    ImGui::End();
