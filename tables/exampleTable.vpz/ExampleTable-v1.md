@@ -8,17 +8,17 @@
 | Script | 648 lignes |
 | Provider | fcc |
 | Modele | claude-haiku-5-5 |
-| Genere le | 2026-12-13 03:18 |
+| Genere le | 2026-12-14 01:29 |
 
 > Press C to enable manual Ball Control via the arrow keys and B
 
 ## Analyse
 
-- **Layout cohérent mais générique** : 179 primitives + 50 surfaces pour un playfield classique (3 bumpers, 5 cibles, outlanes) — bonne densité visuelle, mais pas de mécanique originale identifiable dans l'extrait.
-- **Gameplay minimaliste** : scoring plat (10/100/500 pts), pas de multiplicateur, pas de mode, pas de jackpot — la boucle de jeu reste très "démo" et peu engageante sur la durée.
-- **Script faible sur la logique** : `Gate_Hit` kick la bille vers `Kicker1` sans condition, `sw9..sw6_Hit` togglent des lights sans but (pas de bank completion), `playfield_mesh_Hit` affiche une `msgbox` de debug oubliée.
-- **Gestion bille fragile** : `EndBall` décrémente `BIP` sans vérifier `GameStarted`, `ServeBall` peut créer plusieurs billes si appelé hors contexte, et `Tilted` n'est jamais réinitialisé par bille.
-- **Points faibles techniques** : `EnableBallControl` en `Dim` non typé, `Const cGameName` commentée (pas de ROM/DOF réel), `ScoreText.Visible=False` mais `UpdateDisplays` écrit quand même dedans — code mort à nettoyer.
+- **Layout cohérent mais générique** : 372 éléments bien répartis (179 primitives, 50 surfaces, 18 rampes), mais structure typique d'une table "template" fuzzel/jpsalas sans identité de design propre.
+- **Gameplay minimaliste** : scoring linéaire (10/100/500 pts), 5 bumpers, cibles toggle, aucun mode, multiball, jackpot ni progression — très pauvre pour 3 billes.
+- **Script faible côté logique** : `Gate_Hit` kick sans condition, `sw9_Hit` à `sw6_Hit` dupliqués (copier-coller), pas de gestion Tilt effective, `EndBall` ne vérifie pas `Tilted`.
+- **Bugs/risques** : `Sub Gate_Hit` sans parenthèses (style VB6, fragile), `msgbox` de debug dans `playfield_mesh_Hit` à retirer, `BIP` non décrémenté si bille perdue hors Drain.
+- **Manques notables** : pas de `cGameName` (pas de ROM/DOF réel), pas de highscore persistant, pas de gestion `BallsPerGame` variable, pas de règles de fin de partie (Game Over figé sans reset crédits).
 
 ---
 Rapport genere par IA Assistant (VPinball Linux) — Erik-42 / Basille_Corp (https://basillecorp.dev/)
