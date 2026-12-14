@@ -151,7 +151,7 @@ CHOISIR UNE TABLE
 4. Le bouton « Autres fichiers » ouvre un .vpx / .vpz / .vpt ou un .fpt
    hors de la liste.
 5. Le bouton « Dossier… » ajoute toutes les tables d'un dossier (récursif),
-   et les nouvelles tables de ce dossier apparaîtront ensuite.
+   et les nouvelles tables de ce dossier apparaîtront au prochain lancement.
 6. « Favori » marque la table sélectionnée (★), le filtre « ★ » n'affiche
    que les favorites.
 7. Les tables ouvertes ainsi restent dans la liste aux lancements suivants.
@@ -550,74 +550,136 @@ pick_with_dialog() {
 }
 
 # Tables from the folders added through the picker ("Ajouter un dossier").
+# find prints the file name, the folder and the full path, so the loop below
+# needs no fork per table (basename/dirname on a slow mount cost 25 s for a
+# thousand tables).
 collect_library_tables() {
-   local folder name f
+   local folder fname dir full parent
    [[ -f "${TABLE_FOLDERS_FILE}" ]] || return 0
    while IFS= read -r folder; do
       [[ -n "${folder}" && -d "${folder}" ]] || continue
-      while IFS= read -r -d '' f; do
-         name="$(basename "$(dirname "${f}")")"
-         if [[ "${name}" == *.vpz || "${name}" == *.VPZ ]] || is_future_pinball_table "${f}"; then
-            printf '%s / %s\t%s\n' "${name}" "$(basename "${f}")" "${f}"
+      while IFS=$'\t' read -r fname dir full; do
+         [[ -n "${full}" ]] || continue
+         parent="${dir##*/}"
+         if [[ "${parent,,}" == *.vpz ]] || is_future_pinball_table "${full}"; then
+            printf '%s / %s\t%s\n' "${parent}" "${fname}" "${full}"
          else
-            printf '%s\t%s\n' "$(basename "${f}")" "${f}"
+            printf '%s\t%s\n' "${fname}" "${full}"
          fi
       done < <(find "${folder}" -maxdepth 3 -type f \
          \( -iname '*.vpx' -o -iname '*.vpz' -o -iname '*.vpt' -o -iname '*.fpt' \) \
-         ! -path '*/cache/*' -print0 2>/dev/null | sort -z)
+         ! -path '*/cache/*' -printf '%f\t%h\t%p\n' 2>/dev/null | sort -t$'\t' -k3)
    done < "${TABLE_FOLDERS_FILE}"
+}
+
+# Rows handed to the picker, kept between openings: rebuilding them costs
+# seconds on a slow mount and nothing changes while a game runs. The files
+# live in a per-run folder because the callers use $(...) subshells.
+ROWS_CACHE_DIR="${TMPDIR:-/tmp}/vpinball-rows.$$"
+
+# Size and date of the files the list is built from: when they move, the list
+# has to be built again (folder added, table hidden, file opened through the
+# dialog). Favorites only change the stars, which the picker reads itself.
+rows_signature() {
+   local file sig=""
+   for file in "${RECENT_FILE}" "${TABLE_FOLDERS_FILE}" "${HIDDEN_FILE}"; do
+      if [[ -f "${file}" ]]; then
+         sig+="$(stat -c '%s %Y' "${file}" 2>/dev/null) "
+      fi
+   done
+   printf '%s' "${sig}"
+}
+
+# Write the "label<TAB>path" lines of the list into the given file.
+# Returns 3 when no table is known.
+build_rows() {
+   local out="$1"
+   local label path display n i
+   local -a all_labels=() all_paths=()
+   local -A seen_path=() used_label=() hidden=()
+
+   # Tables removed by the user ("Retirer") stay out of the list. The paths
+   # are compared as written: find and the picker hand out the same strings,
+   # and resolving them (readlink -f) costs 15 ms per table on a slow mount.
+   if [[ -f "${HIDDEN_FILE}" ]]; then
+      while IFS= read -r label; do
+         [[ -n "${label}" ]] || continue
+         hidden["${label}"]=1
+      done < "${HIDDEN_FILE}"
+   fi
+
+   # Remembered tables first, then tables from the library folders.
+   while IFS=$'\t' read -r label path; do
+      [[ -n "${label}" && -n "${path}" ]] || continue
+      all_labels+=("${label}")
+      all_paths+=("${path}")
+   done < <(list_recent_tables; collect_library_tables; collect_bundled_tables)
+
+   ((${#all_paths[@]})) || return 3
+
+   for i in "${!all_labels[@]}"; do
+      path="${all_paths[$i]}"
+      if [[ -n "${seen_path[${path}]:-}" || -n "${hidden[${path}]:-}" ]]; then
+         continue
+      fi
+      seen_path["${path}"]=1
+
+      # Same file name in two folders: keep the labels distinguishable.
+      display="${all_labels[$i]}"
+      n=2
+      while [[ -n "${used_label[${display}]:-}" ]]; do
+         display="${all_labels[$i]} (${n})"
+         n=$((n + 1))
+      done
+      used_label["${display}"]=1
+
+      printf '%s\t%s\n' "${display}" "${path}"
+   done > "${out}"
+   return 0
+}
+
+# Prints the rows file to hand to the picker, rebuilt only when the state
+# files changed. After a game nothing changed, so the list comes back at once.
+table_rows_file() {
+   local sig cache_file rows_file tmp_file
+   sig="$(rows_signature)"
+   cache_file="${ROWS_CACHE_DIR}/signature"
+   rows_file="${ROWS_CACHE_DIR}/rows.tsv"
+
+   if [[ -s "${rows_file}" && -f "${cache_file}" ]]; then
+      if [[ "$(cat "${cache_file}" 2>/dev/null)" == "${sig}" ]]; then
+         printf '%s\n' "${rows_file}"
+         return 0
+      fi
+   fi
+
+   mkdir -p "${ROWS_CACHE_DIR}" 2>/dev/null || true
+   tmp_file="${ROWS_CACHE_DIR}/rows.tmp"
+   if ! build_rows "${tmp_file}"; then
+      rm -f "${tmp_file}"
+      return 3
+   fi
+   mv -f "${tmp_file}" "${rows_file}" 2>/dev/null || return 1
+   printf '%s' "${sig}" > "${cache_file}" 2>/dev/null || true
+
+   printf '%s\n' "${rows_file}"
+   return 0
+}
+
+cleanup_rows_cache() {
+   [[ -n "${ROWS_CACHE_DIR}" ]] && rm -rf "${ROWS_CACHE_DIR}"
+   return 0
 }
 
 # Prints selected path, "OTHER".
 # Returns: 0 ok, 1 cancel/quit, 3 no table available.
 pick_from_bundled() {
-   local label path choice key display n i rows_file rc=0
-   local -a labels=() paths=()
-   local -A seen_path=() used_label=() hidden=()
-   local hidden_key
+   local choice rows_file rc=0
 
-   # Tables removed by the user ("Retirer") stay out of the list.
-   if [[ -f "${HIDDEN_FILE}" ]]; then
-      while IFS= read -r hidden_key; do
-         [[ -n "${hidden_key}" ]] || continue
-         hidden["$(readlink -f -- "${hidden_key}" 2>/dev/null || printf '%s' "${hidden_key}")"]=1
-      done < "${HIDDEN_FILE}"
-   fi
-
-   # Remembered tables first, then tables bundled with VPX.
-   while IFS=$'\t' read -r label path; do
-      [[ -n "${label}" && -n "${path}" ]] || continue
-      key="$(readlink -f -- "${path}" 2>/dev/null || true)"
-      [[ -n "${key}" ]] || key="${path}"
-      if [[ -n "${seen_path[${key}]:-}" || -n "${hidden[${key}]:-}" ]]; then
-         continue
-      fi
-      seen_path["${key}"]=1
-
-      # Same file name in two folders: keep the labels distinguishable.
-      display="${label}"
-      n=2
-      while [[ -n "${used_label[${display}]:-}" ]]; do
-         display="${label} (${n})"
-         n=$((n + 1))
-      done
-      used_label["${display}"]=1
-
-      labels+=("${display}")
-      paths+=("${path}")
-   done < <(list_recent_tables; collect_library_tables; collect_bundled_tables)
-
-   if ((${#labels[@]} == 0)); then
-      return 3
-   fi
-
-   rows_file="$(mktemp "${TMPDIR:-/tmp}/vpinball-tables.XXXXXX" 2>/dev/null || mktemp)"
-   for i in "${!labels[@]}"; do
-      printf '%s\t%s\n' "${labels[$i]}" "${paths[$i]}"
-   done > "${rows_file}"
+   rows_file="$(table_rows_file)" || return $?
+   [[ -n "${rows_file}" ]] || return 3
 
    choice="$(pick_with_dialog "${rows_file}")" || rc=$?
-   rm -f "${rows_file}"
 
    case "${rc}" in
       0)
@@ -920,6 +982,8 @@ ensure_linux_bridges() {
    done
    return 0
 }
+
+trap cleanup_rows_cache EXIT
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
    printf '%s\n' "${HELP_TEXT}"

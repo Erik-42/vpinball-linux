@@ -52,6 +52,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unicodedata
@@ -307,20 +308,27 @@ def duplicate_groups(rows):
     catches the common case without hashing every file. The same path listed
     twice is not a duplicate: the list already deduplicates those.
     """
-    buckets = {}
+    # Same name first: a table whose name is unique in the list cannot have a
+    # copy in it, so its size never has to be read (one stat per table cost
+    # several seconds on a slow mount).
+    by_name = {}
     for _display, table_path in rows:
-        try:
-            size = os.path.getsize(table_path)
-        except OSError:
-            continue
-        key = (os.path.basename(table_path).lower(), size)
-        buckets.setdefault(key, []).append(table_path)
+        by_name.setdefault(os.path.basename(table_path).lower(), []).append(table_path)
 
     groups = []
-    for paths in buckets.values():
-        unique = {os.path.abspath(p) for p in paths}
-        if len(unique) > 1:
-            groups.append(sorted(unique))
+    for paths in by_name.values():
+        if len(paths) < 2:
+            continue
+        buckets = {}
+        for table_path in paths:
+            try:
+                size = os.path.getsize(table_path)
+            except OSError:
+                continue
+            buckets.setdefault(size, set()).add(os.path.abspath(table_path))
+        for unique in buckets.values():
+            if len(unique) > 1:
+                groups.append(sorted(unique))
     groups.sort()
     return groups
 
@@ -341,9 +349,65 @@ def describe_size(path):
     return "%.1f Go" % size
 
 
+_KEY_CACHE = {}
+_KEY_CACHE_FILE = ""
+_KEY_CACHE_DIRTY = False
+_NO_INI = set()
+
+
+def load_memory_keys(memory_dir):
+    """Path → memory folder name, read from the cache kept next to the journals.
+
+    The name is the md5 of the resolved path, and os.path.realpath() on every
+    table costs several seconds on a slow mount while the answer never changes
+    for a given path. Tables already known to have no user/VPReg.ini are kept
+    in the same file, so their folder is not visited again.
+    """
+    global _KEY_CACHE_FILE
+    _KEY_CACHE.clear()
+    _NO_INI.clear()
+    _KEY_CACHE_FILE = os.path.join(memory_dir, "table-keys.tsv") if memory_dir else ""
+    if not _KEY_CACHE_FILE:
+        return
+    try:
+        with open(_KEY_CACHE_FILE, "r", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) < 2 or not parts[0] or not parts[1]:
+                    continue
+                _KEY_CACHE[parts[0]] = parts[1]
+                if len(parts) > 2 and parts[2] == "none":
+                    _NO_INI.add(parts[0])
+    except OSError:
+        pass
+
+
+def save_memory_keys():
+    """Remember the keys computed during this run (silently ignored on error)."""
+    if not _KEY_CACHE_FILE or not _KEY_CACHE_DIRTY:
+        return
+    tmp = _KEY_CACHE_FILE + ".tmp"
+    try:
+        os.makedirs(os.path.dirname(_KEY_CACHE_FILE), exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as handle:
+            for path in sorted(_KEY_CACHE):
+                state = "\tnone" if path in _NO_INI else ""
+                handle.write("%s\t%s%s\n" % (path, _KEY_CACHE[path], state))
+        os.replace(tmp, _KEY_CACHE_FILE)
+    except OSError:
+        pass
+
+
 def table_memory_key(path):
     """Folder name used by the shell: md5 of the resolved table path."""
-    return hashlib.md5(os.path.realpath(path).encode("utf-8")).hexdigest()
+    global _KEY_CACHE_DIRTY
+    key = _KEY_CACHE.get(path)
+    if key is None:
+        key = hashlib.md5(os.path.realpath(path).encode("utf-8")).hexdigest()
+        if _KEY_CACHE_FILE:
+            _KEY_CACHE[path] = key
+            _KEY_CACHE_DIRTY = True
+    return key
 
 
 def format_time(timestamp):
@@ -364,22 +428,12 @@ def format_duration(seconds):
     return "%d h %02d min" % (hours, minutes)
 
 
-def read_reg_values(table_path, memory_folder):
-    """Values the table saved through SaveValue: (source, [(key, value)]).
-
-    The engine stores them in the table's user/VPReg.ini; the play script
-    keeps a copy in the memory folder, used when the table is not mounted.
-    """
-    live = os.path.join(os.path.dirname(table_path), "user", "VPReg.ini")
-    backup = os.path.join(memory_folder, "VPReg.ini") if memory_folder else ""
-    source = live if os.path.isfile(live) else (backup if backup and os.path.isfile(backup) else "")
-    if not source:
-        return "", []
-
+def read_reg_file(path):
+    """Sections of a VPReg.ini: {section: [(key, value)]}."""
     sections = {}
     current = ""
     try:
-        with open(source, "r", encoding="utf-8", errors="replace") as handle:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
             for line in handle:
                 line = line.rstrip("\n")
                 if line.startswith("[") and line.endswith("]"):
@@ -389,8 +443,12 @@ def read_reg_values(table_path, memory_folder):
                     key, _, value = line.partition("=")
                     sections[current].append((key.strip(), value.strip()))
     except OSError:
-        return "", []
+        return {}
+    return sections
 
+
+def reg_values_for(sections, table_path, source):
+    """(label, values) of the section that belongs to the table."""
     def normalize_name(text):
         return "".join(c for c in text.lower() if c.isalnum())
 
@@ -414,6 +472,70 @@ def read_reg_values(table_path, memory_folder):
 
     label = os.path.basename(source) + (" (section %s)" % match)
     return label, sections[match]
+
+
+def read_reg_values(table_path, memory_folder):
+    """Values the table saved through SaveValue: (source, [(key, value)]).
+
+    The engine stores them in the table's user/VPReg.ini; the play script
+    keeps a copy in the memory folder, used when the table is not mounted.
+    """
+    live = os.path.join(os.path.dirname(table_path), "user", "VPReg.ini")
+    backup = os.path.join(memory_folder, "VPReg.ini") if memory_folder else ""
+    source = live if os.path.isfile(live) else (backup if backup and os.path.isfile(backup) else "")
+    if not source:
+        return "", []
+    return reg_values_for(read_reg_file(source), table_path, source)
+
+
+def table_score_values(table_path, memory_folder):
+    """Saved values for the score column, read from the local copy first.
+
+    The launcher refreshes table-memory/<key>/VPReg.ini after each game, so
+    reading it avoids one stat and one open per table in the library folders
+    (several seconds when they live on a slow mount). A table played outside
+    the launcher has no copy yet: its file is read once here and copied, so
+    the next opening stays local. Tables with nothing saved are remembered,
+    so their folder is not visited again.
+    """
+    backup = os.path.join(memory_folder, "VPReg.ini") if memory_folder else ""
+    if backup and os.path.isfile(backup):
+        return reg_values_for(read_reg_file(backup), table_path, backup)
+    if table_path in _NO_INI:
+        return "", []
+
+    live = os.path.join(os.path.dirname(table_path), "user", "VPReg.ini")
+    if not os.path.isfile(live):
+        remember_no_scores(table_path)
+        return "", []
+    values = reg_values_for(read_reg_file(live), table_path, live)
+    if not values[1]:
+        # The file is there but holds nothing for this table: the next
+        # openings do not need to visit the folder again.
+        remember_no_scores(table_path)
+        return values
+    if memory_folder:
+        try:
+            os.makedirs(memory_folder, exist_ok=True)
+            shutil.copyfile(live, backup)
+        except (OSError, shutil.Error):
+            pass
+    return values
+
+
+def remember_no_scores(table_path):
+    """Note that nothing is saved for the table, and keep the key cache dirty.
+
+    The launcher refreshes the local copy after each game, and that copy is
+    looked at first: the note only saves the visits to the table folder.
+    """
+    global _KEY_CACHE_DIRTY
+    if table_path in _NO_INI:
+        return
+    _NO_INI.add(table_path)
+    if _KEY_CACHE_FILE:
+        _KEY_CACHE.setdefault(table_path, table_memory_key(table_path))
+        _KEY_CACHE_DIRTY = True
 
 
 def memory_stats(memory_dir, table_path):
@@ -678,6 +800,9 @@ def run_dialog(
 
     hidden = {os.path.abspath(p) for p in load_lines(hidden_path)}
     loaded = load_rows(rows_path)
+    # Memory folder names, cached: resolving every table path at each opening
+    # is what made the list slow to come back after a game.
+    load_memory_keys(memory_dir)
     saved_sort = load_lines(sort_path)
     sort_mode = saved_sort[0].strip() if saved_sort else DEFAULT_SORT
     if sort_mode not in {sort_id for sort_id, _label in SORT_MODES}:
@@ -861,8 +986,7 @@ def run_dialog(
         """(highscore, player) saved by the table, read once per row."""
         if table_path not in state["scores"]:
             folder = os.path.join(memory_dir, table_memory_key(table_path)) if memory_dir else ""
-            _source, values = read_reg_values(table_path, folder)
-            state["scores"][table_path] = saved_score(values)
+            state["scores"][table_path] = saved_score(table_score_values(table_path, folder)[1])
         return state["scores"][table_path]
 
     def sort_key(row):
@@ -1353,6 +1477,7 @@ def run_dialog(
     response = dialog.run()
     chosen = selected_path() if response in (Gtk.ResponseType.OK, Gtk.ResponseType.ACCEPT) else ""
     dialog.destroy()
+    save_memory_keys()
 
     if state["exit_code"]:
         return state["exit_code"]

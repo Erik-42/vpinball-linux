@@ -103,6 +103,11 @@ favorites, the **Highscore** and **Joueur** columns, the **★ Favoris** and
 It uses a GTK3 dialog (`scripts/vpinball-picker.py`, needs `python3-gi`) and
 falls back to `yad` or `zenity` (without favorites, removal, memory, sorting,
 help or folder import).
+The list handed to the picker is built once per run and reused while the state
+files stay the same (folder added, table removed, favorite toggled, file opened
+through **Autres fichiers**), so the list comes back at once after a game: no
+folder scan, no path resolution and no read of a thousand `VPReg.ini` between
+the end of a table and the list.
 
 - **Tri** orders the list: **Défaut** (order handed by the launcher),
   **Nom A→Z**, **Nom Z→A**, **Fichier récent** / **Fichier ancien** (date of
@@ -113,9 +118,10 @@ help or folder import).
   choice is remembered in `~/.local/share/VPinballX/table-sort.txt`
   (`VPINBALL_TABLE_SORT`).
 - **Highscore** / **Joueur** show the best score the table saved through
-  `SaveValue` and the name stored with it (its `user/VPReg.ini`, or the copy
-  kept by the launcher). A dash means the table saves nothing or was never
-  played.
+  `SaveValue` and the name stored with it, read from the copy the launcher
+  keeps next to the play history (filled from the table's `user/VPReg.ini` the
+  first time it is seen, refreshed after each game). A dash means the table
+  saves nothing or was never played. **Infos** reads the live `user/VPReg.ini`.
 - **Aide** reopens the help window from the list: **Continuer** comes back to
   the tables, **Éditeur** opens the editor (`vpinball -LiveEdit`), **Quitter**
   closes everything.
@@ -156,8 +162,10 @@ help or folder import).
 - Per-table memory lives in `~/.local/share/VPinballX/table-memory/`, one
   folder per table (key = md5 of its real path) holding `table.txt`,
   `games.tsv` (`end<TAB>duration<TAB>exit code`, one line per finished game)
-  and a `VPReg.ini` copy refreshed after each game. Override the root with
-  `VPINBALL_TABLE_MEMORY`.
+  and a `VPReg.ini` copy refreshed after each game. `table-keys.tsv` at the
+  root remembers each path's key (and the tables known to have no
+  `user/VPReg.ini`), so the picker does not resolve every path again. Override
+  the root with `VPINBALL_TABLE_MEMORY`.
 - Override the state files with `VPINBALL_FAVORITES`, `VPINBALL_TABLE_FOLDERS`,
   `VPINBALL_HIDDEN_TABLES` and `VPINBALL_TABLE_SORT`.
 
