@@ -178,6 +178,9 @@ CHOISIR UNE TABLE
     (PinMAME démarre sans ROM et le moteur plante).
 16. Une table copiée à moitié (fichier .vpx incomplet) est signalée aussi :
     le moteur la refuserait au lieu de l'ouvrir vide.
+17. Si la table charge des scripts .vbs qui ne sont pas là (KISSCore.vbs,
+    core.vbs…), la fenêtre les nomme avant de lancer : ils vont dans le
+    dossier de la table ou dans un dossier scripts/ à côté d'elle.
 
 ÉDITEUR
 Le bouton « Éditeur » en bas de cette fenêtre ouvre l'éditeur de tables
@@ -849,41 +852,108 @@ ask_yes_no() {
    [[ "${answer}" == [oOyY]* ]]
 }
 
-# ------------------------------------------------------------------ PinMAME
-# A table script names the ROM set it needs: cGameName = "rom". When that set
-# is missing, PinMAME starts anyway with an empty ROM and its ARM emulation
-# crashes the engine a second later (SIGSEGV in at91_execute), so the launcher
-# says it first. The answer is cached per table, so a table is only read once.
+# -------------------------------------------------------- ROM et scripts .vbs
+# A table script names the ROM set it needs (cGameName = "rom") and loads its
+# companion code with GetTextFile("...vbs"). A missing ROM set makes PinMAME
+# crash the engine a second later (SIGSEGV in at91_execute); a missing .vbs
+# leaves the table without part of its script, and it raises errors on every
+# timer tick. Both are read in one pass over the table file, and the answer is
+# cached per table, so a table is only read once.
 ROM_CACHE_FILE="${STATE_DIR}/table-roms.tsv"
 
-# Prints the ROM set a table needs; empty when the table does not use PinMAME.
-table_rom_name() {
-   local table="$1" mtime cached rom=""
+# Prints "<rom><TAB><scripts>" for a table: the ROM set (empty when the table
+# does not drive PinMAME) and the .vbs files it loads, comma separated.
+table_scan() {
+   local table="$1" mtime cached hits line lower name rom="" scripts="" pinmame=0
    [[ -n "${table}" && -f "${table}" ]] || return 0
    mtime="$(stat -c %Y -- "${table}" 2>/dev/null || printf 0)"
+   mkdir -p "${STATE_DIR}" 2>/dev/null || true
 
    if [[ -f "${ROM_CACHE_FILE}" ]]; then
       cached="$(awk -F'\t' -v p="${table}" -v m="${mtime}" \
-         '$1 == p && $2 == m { print $3; exit }' "${ROM_CACHE_FILE}" 2>/dev/null)"
+         '$1 == p && $2 == m && NF >= 4 { print $3 "\t" $4; exit }' "${ROM_CACHE_FILE}" 2>/dev/null)"
       if [[ -n "${cached}" ]]; then
-         [[ "${cached}" == "-" ]] || printf '%s' "${cached}"
+         printf '%s\n' "${cached}"
          return 0
       fi
    fi
 
-   # Only tables that drive PinMAME: an EM table may reuse cGameName for
-   # something else, and its "missing ROM" would be a false alarm.
-   if LC_ALL=C grep -a -q -m 1 -e 'vpinmame\.controller' -e 'LoadVPM' -- "${table}" 2>/dev/null; then
-      rom="$(LC_ALL=C grep -a -o -m 1 -e 'cGameName[[:space:]]*=[[:space:]]*"[A-Za-z0-9_]\{1,40\}"' \
-         -- "${table}" 2>/dev/null | head -1 | sed -e 's/.*"\(.*\)"/\1/')"
-   fi
+   hits="$(LC_ALL=C grep -a -o -i -E \
+      -e 'vpinmame\.controller|LoadVPM' \
+      -e 'cGameName[[:space:]]*=[[:space:]]*"[A-Za-z0-9_]{1,40}"' \
+      -e 'GetTextFile\("?[A-Za-z0-9_. -]{1,60}\.vbs"?\)' \
+      -- "${table}" 2>/dev/null | head -200)"
+   while IFS= read -r line; do
+      [[ -n "${line}" ]] || continue
+      lower="${line,,}"
+      case "${lower}" in
+         cgamename*)
+            # Only tables that drive PinMAME: an EM table may reuse cGameName
+            # for something else, and its "missing ROM" would be a false alarm.
+            if [[ -n "${rom}" ]]; then
+               continue
+            fi
+            name="${line#*\"}"
+            rom="${name%%\"*}"
+            ;;
+         gettextfile*)
+            name="${line#*\"}"
+            name="${name%%\"*}"
+            [[ -n "${name}" ]] || continue
+            [[ ",${scripts}," == *",${name},"* ]] && continue
+            scripts="${scripts}${scripts:+,}${name}"
+            ;;
+         *)
+            pinmame=1
+            ;;
+      esac
+   done <<< "${hits}"
+   [[ ${pinmame} -eq 1 ]] || rom=""
 
    if [[ -f "${ROM_CACHE_FILE}" ]]; then
       grep -v -F -e "${table}"$'\t' -- "${ROM_CACHE_FILE}" > "${ROM_CACHE_FILE}.tmp" 2>/dev/null || true
       mv -f "${ROM_CACHE_FILE}.tmp" "${ROM_CACHE_FILE}" 2>/dev/null || true
    fi
-   printf '%s\t%s\t%s\n' "${table}" "${mtime}" "${rom:--}" >> "${ROM_CACHE_FILE}" 2>/dev/null || true
-   printf '%s' "${rom}"
+   printf '%s\t%s\t%s\t%s\n' "${table}" "${mtime}" "${rom:--}" "${scripts}" >> "${ROM_CACHE_FILE}" 2>/dev/null || true
+   printf '%s\t%s\n' "${rom}" "${scripts}"
+   return 0
+}
+
+# Prints the folders the engine reads companion scripts from, table first.
+script_search_dirs() {
+   local table="$1" dir
+   dir="$(dirname "${table}")"
+   printf '%s\n' "${dir}" "${dir}/user" "${dir}/scripts" \
+      "${APP_DIR}" "${APP_DIR}/user" "${APP_DIR}/scripts" "${APP_DIR}/tables" \
+      "${STATE_DIR}/10.8" "${STATE_DIR}/10.8/user" "${STATE_DIR}/10.8/scripts"
+}
+
+# Prints the .vbs files a table loads but that are nowhere to be found, space
+# separated; the engine matches names case insensitively, so do we.
+missing_table_scripts() {
+   local table="$1" list="$2" name dir entry found
+   local -a dirs=() names=() missing=()
+   [[ -n "${list}" ]] || return 0
+   mapfile -t dirs < <(script_search_dirs "${table}")
+   IFS=',' read -r -a names <<< "${list}"
+   for name in "${names[@]}"; do
+      [[ -n "${name}" ]] || continue
+      found=0
+      for dir in "${dirs[@]}"; do
+         [[ -d "${dir}" ]] || continue
+         if [[ -f "${dir}/${name}" ]]; then
+            found=1
+            break
+         fi
+         for entry in "${dir}"/*; do
+            [[ "${entry,,}" == "${dir,,}/${name,,}" ]] || continue
+            found=1
+            break 2
+         done
+      done
+      [[ ${found} -eq 1 ]] || missing+=("${name}")
+   done
+   ((${#missing[@]})) && printf '%s' "${missing[*]}"
    return 0
 }
 
@@ -1246,8 +1316,12 @@ La copie ou le téléchargement a été interrompu. Le moteur refusera la table
       fi
    fi
 
+   # Le scan lit une fois le fichier de la table : ROM demandée, scripts chargés.
+   scan="$(table_scan "${TABLE}")"
+   rom="$(printf '%s' "${scan}" | cut -f1)"
+   vbs_list="$(printf '%s' "${scan}" | cut -f2)"
+
    # ROM PinMAME absente : l'émulation démarre sans elle et le moteur plante.
-   rom="$(table_rom_name "${TABLE}")"
    if [[ -n "${rom}" ]] && ! rom_set_available "${rom}" "${TABLE}"; then
       roms_dir="${PINMAME_HOME:-${HOME}/.pinmame}/roms"
       message="La table demande le ROM « ${rom} » de PinMAME.
@@ -1258,6 +1332,26 @@ Il n'est pas dans ${roms_dir} : PinMAME démarre sans lui et le moteur plante
 Installez ${rom}.zip dans ${roms_dir}, ou changez cGameName dans le script
 de la table pour un ROM que vous avez."
       if ! ask_yes_no "ROM PinMAME manquante" "${message}" \
+         "Lancer quand même" "Retour à la liste"; then
+         continue
+      fi
+   fi
+
+   # Scripts compagnons absents : la table démarre sans une partie de son code
+   # et relance la même erreur à chaque tick de timer.
+   missing_scripts="$(missing_table_scripts "${TABLE}" "${vbs_list}")"
+   if [[ -n "${missing_scripts}" ]]; then
+      message="La table charge des scripts qui ne sont pas là :
+
+${missing_scripts}
+
+Ils vont dans le dossier de la table (« Scripts »), ou dans un dossier
+scripts/ à côté d'elle. Le fichier .vpx seul ne suffit pas : ces .vbs sont
+livrés avec la table, dans le même paquet.
+
+Sans eux, la table démarre sans une partie de son code et affiche la même
+erreur de script en boucle."
+      if ! ask_yes_no "Scripts de la table manquants" "${message}" \
          "Lancer quand même" "Retour à la liste"; then
          continue
       fi

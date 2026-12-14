@@ -110,6 +110,16 @@ so the launcher offers **Retour à la liste**, and the engine refuses the file
 instead of opening an empty playfield (`vpinball -Play` then exits with code 1
 and logs what is wrong). Copy the table again to fix it.
 
+The companion scripts a table loads (`GetTextFile("KISSCore.vbs")`) are checked
+the same way, in the same read of the table file: when one is nowhere to be
+found — table folder, its `user/` and `scripts/` subfolders, then the app and
+`~/.local/share/VPinballX/10.8` ones, names matched without case — the launcher
+names the missing files and offers **Lancer quand même** or **Retour à la
+liste**. A `.vpx` alone is not the table's package: the `.vbs` files ship with
+it, and without them the table starts with part of its code missing and repeats
+the same script error on every timer tick. Both answers are cached per table in
+`~/.local/share/VPinballX/table-roms.tsv`.
+
 The picker lists known tables next to a search field, with a star column for
 favorites, the **Highscore** and **Joueur** columns, the **★ Favoris** and
 **Infos** buttons and the sort menu **Tri** above the list, and the buttons
