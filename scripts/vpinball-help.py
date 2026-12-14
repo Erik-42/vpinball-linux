@@ -10,6 +10,12 @@ The text is laid out as a playfield: sections become cards, numbered items get
 insert badges, key bindings become key caps, on an indigo / amber / teal
 palette taken from the tables.
 
+Two tabs sit above the pages: AIDE (that text) and PLUGINS ET ADD-ONS, which
+lists what is installed next to the engine — the plugins found through their
+plugin.cfg (name, id, version, author, Linux library present or not), then the
+add-ons read from outside the plugin folders: PinUP Player packs, PinMAME ROM
+sets and AltSound packs.
+
 Exit codes, used by scripts/vpinball-play.sh:
   0  continue to the table list
   1  quit
@@ -18,6 +24,7 @@ Exit codes, used by scripts/vpinball-play.sh:
 """
 
 import argparse
+import configparser
 import os
 import re
 import string
@@ -149,6 +156,33 @@ scrolledwindow undershoot.bottom { background-image: none; background-color: tra
    padding: 1px 8px;
 }
 .vpx-sep { background-color: ${card_border}; min-height: 1px; }
+.vpx-tabs { background-color: ${bg}; padding: 10px 16px 0 16px; }
+button.vpx-tab {
+   background-image: none;
+   background-color: ${btn_bg};
+   color: ${btn_fg};
+   border: 1px solid ${card_border};
+   border-bottom: none;
+   border-radius: 9px 9px 0 0;
+   padding: 5px 16px 4px 16px;
+   font-size: 11px;
+   font-weight: 700;
+   letter-spacing: 2px;
+   box-shadow: none;
+   text-shadow: none;
+}
+button.vpx-tab:hover { background-color: ${btn_hover}; color: ${btn_hover_fg}; }
+button.vpx-tab:checked {
+   background-color: ${amber};
+   color: #191524;
+   border-color: ${amber};
+}
+.vpx-stack { background-color: ${bg}; }
+.vpx-name { color: ${text}; font-size: 13px; font-weight: 700; }
+.vpx-meta { color: ${dim}; font-size: 11px; }
+.vpx-dot-on { background-color: ${teal}; }
+.vpx-dot-missing { background-color: ${red}; }
+.vpx-mono { color: ${dim}; font-family: monospace; font-size: 11px; }
 button.vpx-btn {
    background-image: none;
    background-color: ${btn_bg};
@@ -343,6 +377,160 @@ def parse_help(text):
     return title, sections
 
 
+PLUGIN_CFG = "plugin.cfg"
+# Folders the engine loads its plugins from, in the order it looks for them.
+PLUGIN_ROOTS = (
+    "plugins",
+    os.path.join(os.pardir, "plugins"),
+    os.path.join(os.pardir, "lib", "vpinball", "plugins"),
+    os.path.join(os.pardir, "share", "vpinball", "plugins"),
+)
+
+
+def app_root():
+    """Folder the binary and its plugins live in (next to this script)."""
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def plugins_root():
+    """First plugins folder that exists, or "" when the engine has none."""
+    here = app_root()
+    for relative in PLUGIN_ROOTS:
+        path = os.path.normpath(os.path.join(here, relative))
+        if os.path.isdir(path):
+            return path
+    return ""
+
+
+def read_plugin_cfg(path):
+    """Name, id, version, author, description and Linux library of a plugin."""
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            parser.read_file(handle)
+    except (OSError, configparser.Error):
+        return None
+    if not parser.has_section("configuration"):
+        return None
+    configuration = parser["configuration"]
+    libraries = parser["libraries"] if parser.has_section("libraries") else {}
+    library = ""
+    for key in ("linux.x64", "linux.aarch64", "linux.arm64"):
+        if libraries.get(key):
+            library = libraries[key].strip().strip('"')
+            break
+    if not library:
+        for key, value in libraries.items():
+            if key.startswith("linux.") and value.strip():
+                library = value.strip().strip('"')
+                break
+    return {
+        "id": configuration.get("id", "").strip().strip('"'),
+        "name": configuration.get("name", "").strip().strip('"'),
+        "description": configuration.get("description", "").strip().strip('"'),
+        "author": configuration.get("author", "").strip().strip('"'),
+        "version": configuration.get("version", "").strip().strip('"'),
+        "link": configuration.get("link", "").strip().strip('"'),
+        "library": library,
+    }
+
+
+def scan_plugins():
+    """Every plugin installed next to the binary, sorted by name."""
+    root = plugins_root()
+    found = []
+    if not root:
+        return found, root
+    try:
+        entries = sorted(os.listdir(root))
+    except OSError:
+        return found, root
+    for entry in entries:
+        folder = os.path.join(root, entry)
+        config = os.path.join(folder, PLUGIN_CFG)
+        if not os.path.isfile(config):
+            continue
+        plugin = read_plugin_cfg(config)
+        if plugin is None:
+            continue
+        plugin["folder"] = folder
+        plugin["installed"] = bool(plugin["library"]) and os.path.isfile(
+            os.path.join(folder, plugin["library"])
+        )
+        found.append(plugin)
+    found.sort(key=lambda plugin: (plugin["name"] or plugin["id"]).lower())
+    return found, root
+
+
+def count_entries(path, suffix=""):
+    """Files (or folders, without suffix) in a folder; None when it is absent."""
+    if not path or not os.path.isdir(path):
+        return None
+    try:
+        names = os.listdir(path)
+    except OSError:
+        return None
+    if not suffix:
+        return sum(1 for name in names if os.path.isdir(os.path.join(path, name)))
+    return sum(1 for name in names if name.lower().endswith(suffix))
+
+
+def pinmame_home():
+    return os.environ.get("PINMAME_HOME") or os.path.join(os.path.expanduser("~"), ".pinmame")
+
+
+def roms_folder():
+    """Where PinMAME keeps the ROM sets the tables ask for."""
+    candidates = [os.environ.get("VPINBALL_PINMAME_ROMS", "")]
+    candidates += [os.path.join(pinmame_home(), "roms"), pinmame_home()]
+    for path in candidates:
+        if path and os.path.isdir(path):
+            return path
+    return os.path.join(pinmame_home(), "roms")
+
+
+def scan_addons():
+    """Add-ons that live outside the plugin folders: PUP packs, ROM sets, …."""
+    addons = []
+    root = plugins_root()
+    pup_packs = count_entries(os.path.join(root, "PinUPSystem", "PUPVideos")) if root else None
+    if pup_packs is None:
+        addons.append({
+            "name": "PinUP System",
+            "installed": False,
+            "meta": "non installé",
+            "detail": "scripts/install-pinup-system.sh installe le paquet officiel "
+                      "et branche les packs sur le plugin PUP.",
+        })
+    else:
+        addons.append({
+            "name": "PinUP System",
+            "installed": True,
+            "meta": "%d pack(s) PUPVideos" % pup_packs,
+            "detail": os.path.join(root, "PinUPSystem", "PUPVideos"),
+        })
+
+    roms = roms_folder()
+    rom_count = count_entries(roms, ".zip") or 0
+    addons.append({
+        "name": "ROMs PinMAME",
+        "installed": rom_count > 0,
+        "meta": "%d set(s) de ROM" % rom_count if rom_count else "aucun set de ROM",
+        "detail": roms,
+    })
+
+    altsound = os.path.join(pinmame_home(), "altsound")
+    packs = count_entries(altsound)
+    if packs is not None:
+        addons.append({
+            "name": "AltSound",
+            "installed": packs > 0,
+            "meta": "%d pack(s)" % packs,
+            "detail": altsound,
+        })
+    return addons
+
+
 def prefers_dark():
     """Follow the desktop theme, unless VPINBALL_HELP_THEME says otherwise."""
     choice = os.environ.get("VPINBALL_HELP_THEME", "").strip().lower()
@@ -400,7 +588,7 @@ class HelpWindow:
         area.set_spacing(0)
         area.get_style_context().add_class("vpx-bg")
         area.pack_start(self.build_header(text_title), False, False, 0)
-        area.pack_start(self.build_body(sections), True, True, 0)
+        area.pack_start(self.build_pages(sections), True, True, 0)
         area.pack_start(self.build_actions(), False, False, 0)
 
         self.dialog.connect("key-press-event", self.on_key)
@@ -415,7 +603,9 @@ class HelpWindow:
             label.set_markup(text)
         if wrap:
             label.set_line_wrap(True)
-            label.set_line_wrap_mode(2)  # Pango.WrapMode.WORD_CHAR
+            # Pango.WrapMode.WORD: breaking inside words as well (WORD_CHAR)
+            # doubled the layout time of the window, for no visible gain here
+            label.set_line_wrap_mode(0)
         return label
 
     def dots(self):
@@ -463,6 +653,189 @@ class HelpWindow:
         header.pack_start(titles, True, True, 0)
         header.pack_end(self.dots(), False, False, 0)
         return header
+
+    def build_pages(self, sections):
+        """Tab bar and the pages it switches: the help text and the plugins."""
+        Gtk = self.Gtk
+        pages = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.stack = Gtk.Stack()
+        self.stack.get_style_context().add_class("vpx-stack")
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_duration(120)
+        self.stack.add_named(self.build_body(sections), "help")
+        # The plugins page is built when the tab is opened: laying it out at
+        # start-up cost half a second before the help could appear.
+        self.plugins_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.plugins_built = False
+        self.stack.add_named(self.plugins_page, "plugins")
+        self.stack.set_visible_child_name("help")
+        pages.pack_start(self.build_tabs(), False, False, 0)
+        pages.pack_start(self.stack, True, True, 0)
+        return pages
+
+    def build_tabs(self):
+        """Inserts above the pages: Aide on the left, plugins on the right."""
+        Gtk = self.Gtk
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        bar.get_style_context().add_class("vpx-tabs")
+        self.tabs = {}
+        for key, text in (("help", "AIDE"), ("plugins", "PLUGINS ET ADD-ONS")):
+            button = Gtk.ToggleButton(label=text)
+            button.get_style_context().add_class("vpx-tab")
+            button.set_relief(Gtk.ReliefStyle.NONE)
+            bar.pack_start(button, False, False, 0)
+            self.tabs[key] = button
+        # the first tab is the current one before any handler is attached
+        self.tabs["help"].set_active(True)
+        self.switching = False
+        for key, button in self.tabs.items():
+            button.connect("toggled", self.on_tab, key)
+        return bar
+
+    def on_tab(self, button, key):
+        """One tab at a time; a second click on the current one does nothing.
+
+        Switching the other buttons from here toggles them in turn, so the
+        handler stops as soon as it is already the one doing the work.
+        """
+        if self.switching:
+            return
+        self.switching = True
+        try:
+            if not button.get_active():
+                button.set_active(True)
+                return
+            for other_key, other in self.tabs.items():
+                if other_key != key:
+                    other.set_active(False)
+            if key == "plugins" and not self.plugins_built:
+                self.plugins_built = True
+                self.plugins_page.pack_start(self.build_plugins_page(), True, True, 0)
+                self.plugins_page.show_all()
+            self.stack.set_visible_child_name(key)
+        finally:
+            self.switching = False
+
+    def build_plugins_page(self):
+        """What is installed besides the engine: plugins, PUP packs, ROM sets."""
+        Gtk = self.Gtk
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_shadow_type(Gtk.ShadowType.NONE)
+        scroller.get_style_context().add_class("vpx-body")
+
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        column.set_margin_top(14)
+        column.set_margin_bottom(14)
+        column.set_margin_start(16)
+        column.set_margin_end(16)
+
+        plugins, root = scan_plugins()
+        installed = sum(1 for plugin in plugins if plugin["installed"])
+        card = self.page_card("PLUGINS DU MOTEUR — %d" % len(plugins))
+        if root:
+            card.pack_start(self.label(root, "vpx-mono", wrap=False), False, False, 0)
+        if not plugins:
+            card.pack_start(
+                self.label(
+                    "Aucun plugin trouvé : le dossier plugins/ est vide."
+                    if root
+                    else "Aucun dossier plugins/ à côté du moteur.",
+                    "vpx-text",
+                ),
+                False,
+                False,
+                0,
+            )
+        else:
+            if installed == len(plugins):
+                summary = "%d plugin(s), tous avec leur bibliothèque Linux." % len(plugins)
+            else:
+                summary = (
+                    "%d plugin(s) sur %d avec leur bibliothèque Linux ; les autres sont "
+                    "absents de cette installation." % (installed, len(plugins))
+                )
+            card.pack_start(self.label(summary, "vpx-meta"), False, False, 0)
+            for plugin in plugins:
+                card.pack_start(self.plugin_row(plugin), False, False, 0)
+        column.pack_start(card, False, False, 0)
+
+        addons = scan_addons()
+        alt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        alt.get_style_context().add_class("vpx-card")
+        alt.get_style_context().add_class("vpx-card-alt")
+        alt.pack_start(self.label("ADD-ONS", "vpx-section", wrap=False), False, False, 0)
+        alt.pack_start(
+            self.label(
+                "Packs et données lus par les plugins, en dehors de leurs bibliothèques.",
+                "vpx-meta",
+            ),
+            False,
+            False,
+            0,
+        )
+        for addon in addons:
+            alt.pack_start(self.addon_row(addon), False, False, 0)
+        column.pack_start(alt, False, False, 0)
+
+        scroller.add(column)
+        return scroller
+
+    def page_card(self, heading):
+        Gtk = self.Gtk
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        card.get_style_context().add_class("vpx-card")
+        card.pack_start(self.label(heading, "vpx-section", wrap=False), False, False, 0)
+        return card
+
+    def status_dot(self, ok):
+        Gtk = self.Gtk
+        dot = Gtk.Label()
+        dot.get_style_context().add_class("vpx-dot")
+        dot.get_style_context().add_class("vpx-dot-on" if ok else "vpx-dot-missing")
+        dot.set_valign(Gtk.Align.START)
+        dot.set_margin_top(6)
+        return dot
+
+    def plugin_row(self, plugin):
+        """Insert, name, then the lines the engine knows about the plugin."""
+        Gtk = self.Gtk
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        row.pack_start(self.status_dot(plugin["installed"]), False, False, 0)
+
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        texts.pack_start(
+            self.label(plugin["name"] or plugin["id"], "vpx-name", wrap=False), False, False, 0
+        )
+        meta = ["id %s" % plugin["id"]] if plugin["id"] else []
+        if plugin["version"]:
+            meta.append("v%s" % plugin["version"])
+        if plugin["author"]:
+            meta.append(plugin["author"])
+        if plugin["library"] and not plugin["installed"]:
+            meta.append("%s absent" % plugin["library"])
+        if not plugin["library"]:
+            meta.append("pas de bibliothèque Linux")
+        texts.pack_start(self.label(" · ".join(meta), "vpx-meta"), False, False, 0)
+        description = plugin["description"]
+        if description and description.strip().lower() != (plugin["name"] or "").strip().lower():
+            texts.pack_start(self.label(description, "vpx-text"), False, False, 0)
+        row.pack_start(texts, True, True, 0)
+        return row
+
+    def addon_row(self, addon):
+        Gtk = self.Gtk
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        row.pack_start(self.status_dot(addon["installed"]), False, False, 0)
+
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        title = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        title.pack_start(self.label(addon["name"], "vpx-name", wrap=False), False, False, 0)
+        title.pack_start(self.label(addon["meta"], "vpx-meta", wrap=False), False, False, 0)
+        texts.pack_start(title, False, False, 0)
+        texts.pack_start(self.label(addon["detail"], "vpx-mono"), False, False, 0)
+        row.pack_start(texts, True, True, 0)
+        return row
 
     def build_body(self, sections):
         Gtk = self.Gtk
@@ -737,6 +1110,9 @@ def run_dialog(text, title):
             splash.show()
             splash.wait(min(0.2, seconds))
         window = HelpWindow(text, title, theme)
+        # Lay the window out while the card is still up: showing it takes about
+        # a second, which would otherwise leave the desktop empty.
+        window.dialog.show_all()
         if splash is not None:
             splash.wait(seconds - (time.monotonic() - started))
             splash.close()

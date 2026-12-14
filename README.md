@@ -243,6 +243,27 @@ desktop theme (indigo cabinet in a dark theme, cream playfield in a light one);
 `VPINBALL_HELP_THEME=dark|light` forces one. `vpinball-play --help` still
 prints the text as plain text.
 
+Two tabs sit under the header, **Aide** and **Plugins et add-ons**. The second
+one lists what is installed next to the engine, read from the tree the launcher
+runs from (`<app>/plugins`, `../plugins`, `../lib/vpinball/plugins`,
+`../share/vpinball/plugins`):
+
+- every `plugins/*/plugin.cfg` with its name, id, version, author and the
+  description the plugin gives, and a dot that is blue when its Linux library
+  (`linux.x64`, `linux.aarch64`) is present and red when it is not — the card
+  header counts them (`16 plugin(s) sur 17 avec leur bibliothèque Linux`) and
+  names the folder the list came from;
+- the add-ons those plugins feed: the **PinUP System** packs found in
+  `plugins/PinUPSystem/PUPVideos` (a pointer to
+  `scripts/install-pinup-system.sh` when there is none), the **ROM sets
+  PinMAME** seen in `VPINBALL_PINMAME_ROMS`, `${PINMAME_HOME:-~/.pinmame}/roms`
+  and `${PINMAME_HOME}`, and **AltSound** only when its folder exists.
+
+The page is built the first time the tab is opened, so it costs nothing before
+the help appears, and the tab bar keeps one tab selected at a time (a click on
+the current one just re-selects it). The text printed by `vpinball-play --help`
+is unchanged: the tabs only hold the window.
+
 Before that window, the same script shows a short welcome card: the logo in a
 rounded emblem, the title, a row of lamps running in chase and a pulsing bar, so
 the desktop has time to open the real window instead of showing an empty screen

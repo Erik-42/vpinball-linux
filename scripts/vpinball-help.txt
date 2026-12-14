@@ -1,6 +1,10 @@
 Visual Pinball X — Aide rapide
 ==============================
 
+La fenêtre a deux onglets : « Aide » (ce texte) et « Plugins et add-ons », qui
+liste ce qui est installé à côté du moteur (plugins avec leur version, packs
+PinUP, ROMs PinMAME, packs AltSound) et signale ce qui manque.
+
 CHOISIR UNE TABLE
 -----------------
 1. Une fenêtre liste les tables connues : fournies avec VPX, récentes
