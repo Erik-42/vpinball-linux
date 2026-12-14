@@ -886,6 +886,7 @@ private:
    PinBinary *m_pbTempScreenshot = nullptr; // Holds contents of screenshot image until the image asks for it
    int m_loadTemp[5] = { 0, 0, 0, 0, 0 }; // Used to temporarily store the number of elements loaded for each type (subobjects, sounds, textures, fonts, collections) during loading phase
    bool m_metadataOnlyLoad = false; // Set by SetMetadataOnlyLoad: stop after the table definition (see TableInfoJson)
+   bool m_loadingStoppedEarly = false; // Set where that stop happened: the item counts are then the declared ones
 
    vector<PinFont *> m_vfont;
 

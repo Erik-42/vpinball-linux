@@ -202,6 +202,14 @@ immediately.
   play time, the latest sessions (with the exit code when a game ended badly),
   and the values the table saved through `SaveValue` (credits, high scores, …)
   from the `user/VPReg.ini` next to it or from the copy kept by the launcher.
+  The window opens at once with the play history and the saved values; the
+  engine part is read in the background and fills in when it lands (`Lecture de
+  la table par le moteur…` until then). `-TableInfo` only reads the table
+  definition, not its images or sounds, so it answers in a fraction of a second
+  even on a 300 Mo table, and its answer is kept in
+  `table-memory/<key>/tableinfo.json` (next to a `tableinfo.stamp` holding the
+  size and date of the file): a table that did not change is shown from there,
+  without starting the engine.
 - Per-table memory lives in `~/.local/share/VPinballX/table-memory/`, one
   folder per table (key = md5 of its real path) holding `table.txt`,
   `games.tsv` (`end<TAB>duration<TAB>exit code`, one line per finished game)
@@ -355,7 +363,12 @@ vpinball -TableInfo tables/exampleTable.vpz info.json    # F12 metadata + relate
 - **-TableInfo** writes the information the in-game **F12 → Table Info** page
   shows, plus the paths related to the table: `paths` holds one entry per file
   or folder (`what`, `path`, `exists`). Standard output when the file is
-  omitted; the picker's **Infos** window uses it.
+  omitted; the picker's **Infos** window uses it. It reads only the table
+  definition and stops there, so a table of several hundred Mo answers in a
+  fraction of a second instead of loading all its images and sounds; the item
+  counts are then the ones the file declares (groups a legacy table derives
+  from its layers are only added by a full load). VPZ packs are still loaded in
+  full.
 
 In-game: **F12** = options / menu, **Esc** = leave table.
 

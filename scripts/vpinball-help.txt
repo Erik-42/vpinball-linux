@@ -84,6 +84,12 @@ MÉMOIRE
   copie du VPReg.ini du dossier de la table. Une table qui n'appelle pas
   SaveValue n'a ni crédits ni scores mémorisés.
 
+  La fenêtre s'ouvre tout de suite : l'historique et les valeurs
+  s'affichent pendant que le moteur lit la table (une fraction de
+  seconde, il ne lit que ce que la table déclare d'elle-même). Sa
+  réponse est gardée dans le dossier de la table et resservie tant que
+  le fichier n'a pas changé.
+
 Astuce : placez vos tables dans un dossier dédié, par exemple :
   ~/Documents/VPinball/Tables/
 puis ajoutez-le avec « Dossier… ».

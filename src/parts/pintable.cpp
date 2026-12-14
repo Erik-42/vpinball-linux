@@ -1636,6 +1636,7 @@ HRESULT PinTable::LoadGameFromVPXStorage(VPXFileFeedback &feedback)
             // would only cost the whole file (hundreds of megabytes on a large table) to report
             // the same information.
             PLOGI << "Table loaded (metadata only)";
+            m_loadingStoppedEarly = true;
             return hr;
          }
 
@@ -5371,11 +5372,13 @@ string PinTable::TableInfoJson() const
    json.Key("revision").Value(static_cast<int>(m_numTimesSaved));
    json.Key("screenshot").Value(m_screenShot);
    json.Key("counts").BeginObject();
-   // A metadata only load (see SetMetadataOnlyLoad) does not read the items: their number is
-   // the one the table definition declares, in the order subobjects, sounds, textures, fonts
-   // and collections.
+   // When the loader stopped after the table definition (see SetMetadataOnlyLoad), the items were
+   // not read: their number is the one the definition declares, in the order subobjects, sounds,
+   // textures, fonts and collections. Parts a legacy table derives from its layers (implicit
+   // groups, backglass flashers) are only created while the parts themselves are loaded, so they
+   // are missing from that count.
    const auto count = [this](const size_t loaded, const int declared) {
-      return m_metadataOnlyLoad ? static_cast<size_t>(std::max(declared, 0)) : loaded;
+      return m_loadingStoppedEarly ? static_cast<size_t>(std::max(declared, 0)) : loaded;
    };
    json.Key("parts").Value(count(m_vedit.size(), m_loadTemp[0]));
    json.Key("images").Value(count(m_vimage.size(), m_loadTemp[2]));
