@@ -40,6 +40,11 @@ public:
    void InjectSelectionContext();
    void InjectTableContext();
 
+   // Applies the ```json action block of the last assistant reply to the open table
+   // (table information, script, parts and table settings). The accepted actions are
+   // described by ActionProtocol() and sent with every request, so the model knows them.
+   void ApplyLastReplyActions();
+
    void Update(); // Renders when opened; called every frame from LiveUI::RenderUI()
 
 private:

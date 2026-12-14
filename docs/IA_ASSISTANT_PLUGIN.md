@@ -189,11 +189,44 @@ bureau :
   s'affiche sous les messages ;
 - la barre d'outils joint le contexte de la table ou la sélection courante au
   prochain message, demande une analyse ou des suggestions d'amélioration,
-  copie la dernière réponse, l'exécute comme script VBS de la table, ou vide la
-  conversation (et le contexte joint).
+  copie la dernière réponse, l'exécute comme script VBS de la table, applique
+  ses actions à la table (bouton ⚡), ou vide la conversation (et le contexte
+  joint).
 
 Le contexte joint est rappelé au-dessus des messages avec sa taille. Les textes
 de la fenêtre suivent la langue de l'éditeur (Préférences → Interface → Langue).
+
+### Préférences de l'assistant dans l'éditeur
+
+**Tools → IA Assistant → Preferences…** remplace le passage obligé par la page
+F12 : on y choisit le provider (Ollama, LM Studio, llama.cpp, OpenAI, Groq,
+OpenRouter, Mistral, DeepSeek…), le point d'accès, la **clé API**, le modèle
+(bouton **Lister les modèles** qui interroge le point d'accès), la température,
+les jetons maximum, le délai et la découverte des serveurs locaux. Les connexions
+sont enregistrées comme **profils** nommés dans
+`~/.config/vpinball/iaassistant.conf` (droits 0600, clé comprise) : l'éditeur et
+la page F12 lisent le même fichier, et un enregistrement s'applique au message
+suivant sans redémarrer.
+
+### Actions sur la table
+
+Chaque requête part avec les métadonnées de la table, la liste des éléments
+(nom, type, position), les collections et le script ; le modèle est invité à
+répondre avec un bloc `json` dès qu'il modifie quelque chose. Le bouton ⚡ de la
+barre d'outils applique ce bloc à la table ouverte :
+
+- `set_table_info` : nom, auteur, version, date de sortie, email, site, blurb,
+  description, règles et informations personnalisées (page **F12 → Table Info**) ;
+- `set_script` : le script VBS complet de la table ;
+- `add_part`, `move_part`, `rename_part`, `delete_part` : n'importe quel type
+  d'élément de l'éditeur (`bumper`, `light`, `trigger`, `surface`, `flipper`,
+  `target`, `kicker`…), créé, déplacé ou supprimé par l'éditeur lui-même ;
+- `set_table_setting` : un réglage de table par groupe et propriété
+  (`{"group":"Physics","prop":"Gravity","value":9.8}`).
+
+Les modifications marquent la table comme modifiée (**Enregistrer** les écrit) et
+le chat indique le nombre d'actions appliquées, puis la liste des échecs (aucune
+table ouverte, élément inconnu, table verrouillée…).
 
 ## CLI de test (sans VPX)
 

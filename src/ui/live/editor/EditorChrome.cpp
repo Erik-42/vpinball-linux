@@ -554,6 +554,9 @@ void EditorChrome::RenderMenuBar()
                editor.m_liveUI.m_iaAssistantUI.Open();
                editor.m_liveUI.m_iaAssistantUI.InjectSelectionContext();
             }
+            ImGui::Separator();
+            if (ImGui::MenuItem(TrIcon(ICON_LC_SLIDERS_HORIZONTAL, "Preferences...").c_str()))
+               editor.m_iaPrefsModal.Show();
             ImGui::EndMenu();
          }
          // Markdown report written next to the table by the IA Assistant (only when it exists)

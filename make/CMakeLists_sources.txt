@@ -294,6 +294,8 @@ set(VPX_SOURCES
    src/ui/live/DebuggerUI.cpp
    src/ui/live/DebuggerUI.h
    src/ui/live/IAAssistantUI.cpp
+   src/ui/live/editor/IAAssistantPrefsModal.cpp
+   src/ui/live/editor/IAAssistantPrefsModal.h
    src/ui/live/IAAssistantUI.h
    src/ui/live/LiveUI.cpp
    src/ui/live/LiveUI.h

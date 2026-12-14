@@ -93,6 +93,14 @@ API base URL of the server that serves it. Nothing to install for `fcc`/`freellm
 run locally (`127.0.0.1:8082` and `127.0.0.1:3001`). `discover_local: false` in the conf
 disables the non-standard port scan.
 
+### Réglages depuis l'éditeur
+
+**Tools → IA Assistant → Preferences…** (éditeur) configure provider, point
+d'accès, clé API, modèle, température, jetons, délai et profils dans le même
+fichier que la page F12 (`~/.config/vpinball/iaassistant.conf`, 0600). Le chat
+peut aussi appliquer ses actions à la table (bouton ⚡) : informations de table,
+script, ajout/déplacement/renommage/suppression d'éléments et réglages.
+
 ### Providers
 
 | Provider | Default endpoint | Notes |

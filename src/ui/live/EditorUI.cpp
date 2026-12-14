@@ -76,6 +76,7 @@ EditorUI::EditorUI(LiveUI &liveUI)
    , m_inspectionModal(*this)
    , m_pluginsModal(*this)
    , m_reportModal(*this)
+   , m_iaPrefsModal(*this)
    , m_partLibrary(*this)
    , m_scriptPanel(*this)
    , m_undo(m_player->m_ptable)
@@ -196,6 +197,7 @@ void EditorUI::Close()
    m_inspectionModal.Close();
    m_pluginsModal.Close();
    m_reportModal.Close();
+   m_iaPrefsModal.Close();
    m_partLibrary.Close();
    m_scriptPanel.Close();
    SaveAreaLayoutSettings(); // The layout and the view setups survive the session end
@@ -765,6 +767,7 @@ void EditorUI::RenderUI()
    m_inspectionModal.Render();
    m_pluginsModal.Render();
    m_reportModal.Render();
+   m_iaPrefsModal.Render();
    m_partLibrary.Update();
    m_scriptPanel.Update();
 

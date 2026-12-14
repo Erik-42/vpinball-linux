@@ -214,11 +214,39 @@ English text).
 **Tools → IA Assistant → Open Chat…** opens the assistant as a chat window:
 the messages are bubbles (you on the right, the assistant on the left, with
 the time), the field below takes several lines and **Enter** sends a message
-while **Shift+Enter** starts a new line. The toolbar attaches the table or the
-current selection to the next message, asks for an analysis or for improvement
-suggestions, copies the last reply, runs it as a table script, or clears the
-conversation. The window renders in the editor and in game; replies come from
-the local Ollama (or the provider configured for the IA Assistant plugin).
+while **Shift+Enter** starts a new line (nothing is sent while you type). The
+toolbar attaches the table or the current selection to the next message, asks
+for an analysis or for improvement suggestions, copies the last reply, runs it
+as a table script, **applies its actions to the table**, or clears the
+conversation. The window renders in the editor and in game.
+
+**Tools → IA Assistant → Preferences…** chooses the connection: provider
+(Ollama, LM Studio, llama.cpp, OpenAI, Groq, OpenRouter, Mistral, DeepSeek, …),
+endpoint, **API key**, model (with a **List models** button that queries the
+endpoint), temperature, max tokens, timeout and the local-server discovery.
+Connections are stored as named **profiles** in
+`~/.config/vpinball/iaassistant.conf` (mode 0600, key included); the editor and
+the in-game page (**F12 → Plugins → IA Assistant**) read the same file, and a
+saved change applies to the next message without restarting.
+
+The assistant can work on the whole table, not just answer questions: every
+request carries the table metadata, the parts (name, type, position), the
+collections and the script, and the model is asked to answer with a
+`json` block when it changes something. **Apply** (⚡ in the toolbar) then runs
+those actions on the open table:
+
+- `set_table_info` — name, author, version, release date, email, website, blurb,
+  description, rules and custom information (the **F12 → Table Info** page);
+- `set_script` — the whole VBScript of the table;
+- `add_part`, `move_part`, `rename_part`, `delete_part` — any editor part type
+  (`bumper`, `light`, `trigger`, `surface`, `flipper`, `target`, `kicker`, …),
+  created, moved or removed through the editor itself;
+- `set_table_setting` — a table setting by group and property
+  (`{"group":"Physics","prop":"Gravity","value":9.8}`).
+
+The applied changes mark the table as modified, so **Save** writes them; the
+chat reports how many actions ran and lists the ones that failed (no table
+open, unknown part, locked table, …).
 
 ### Measure a table
 

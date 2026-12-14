@@ -4,7 +4,10 @@
 #include "IAAssistantUI.h"
 
 #include "core/I18n.h"
+#include "core/Settings.h"
 #include "core/player.h"
+#include "parts/pintable.h"
+#include "utils/JSONSerializer.h"
 #include "ui/live/IconsLucide.h"
 #include "ui/live/ImGuiHelpers.h"
 #include "ui/live/LiveUI.h"
@@ -15,12 +18,16 @@
 
 #include "plugins/iaassistant/common.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <ctime>
 #include <sstream>
 
 using VPX::I18n::Tr;
 using VPX::I18n::TrIcon;
+using VPX::EditorUI::EditorUI;
+using VPX::EditorUI::Selection;
 
 namespace
 {
@@ -38,6 +45,153 @@ namespace
       if (std::strftime(buffer, sizeof(buffer), "%H:%M", &local) == 0)
          return {};
       return buffer;
+   }
+
+   // Instruction sent with every request so the model knows how to modify the table. Kept in
+   // English: it is read by the model, not by the user, and stays short to leave room for the
+   // context (models with a small window are the common case).
+   const char *ActionProtocol()
+   {
+      return "You are the assistant of Visual Pinball X (VPX). To modify the open table, answer with a\n"
+             "short text and one fenced json block holding an array of actions:\n"
+             "```json\n"
+             "{\"actions\":[\n"
+             "  {\"action\":\"set_table_info\",\"fields\":{\"name\":\"…\",\"author\":\"…\",\"version\":\"…\",\"release_date\":\"…\",\"email\":\"…\","
+             "\"website\":\"…\",\"blurb\":\"…\",\"description\":\"…\",\"rules\":\"…\"}},\n"
+             "  {\"action\":\"set_script\",\"code\":\"' VBScript source of the whole table\"},\n"
+             "  {\"action\":\"add_part\",\"type\":\"bumper\",\"name\":\"Bumper1\",\"x\":320,\"y\":640},\n"
+             "  {\"action\":\"move_part\",\"name\":\"Bumper1\",\"x\":340,\"y\":660},\n"
+             "  {\"action\":\"rename_part\",\"name\":\"Bumper1\",\"new_name\":\"Bumper2\"},\n"
+             "  {\"action\":\"delete_part\",\"name\":\"Bumper1\"},\n"
+             "  {\"action\":\"set_table_setting\",\"group\":\"Physics\",\"prop\":\"Gravity\",\"value\":9.8}\n"
+             "]}\n"
+             "```\n"
+             "Part types: bumper, light, trigger, surface, flipper, plunger, ball, spinner, timer, kicker,\n"
+             "target, decal, textbox, ramp, gate, rubber, primitive, flasher, lightseq, dispreel.\n"
+             "Coordinates are VPX units (the playfield is about 0..1000 x 0..2000). Only use the actions\n"
+             "needed for the request, keep the existing script unless asked to rewrite it, and never\n"
+             "add prose inside the json block.";
+   }
+
+   // JSON object/array starting at `start`, matched by counting braces (strings aware).
+   bool ExtractJsonBlock(const string &text, const size_t start, string &out)
+   {
+      int depth = 0;
+      bool inString = false, escape = false;
+      for (size_t i = start; i < text.size(); ++i)
+      {
+         const char c = text[i];
+         if (inString)
+         {
+            if (escape)
+               escape = false;
+            else if (c == '\\')
+               escape = true;
+            else if (c == '"')
+               inString = false;
+            continue;
+         }
+         if (c == '"')
+            inString = true;
+         else if (c == '{' || c == '[')
+            depth++;
+         else if (c == '}' || c == ']')
+         {
+            if (--depth == 0)
+            {
+               out = text.substr(start, i - start + 1);
+               return true;
+            }
+         }
+      }
+      return false;
+   }
+
+   // Last JSON block of a reply that carries an action, fenced or not. A block with an
+   // "actions" array wins over a single action object, wherever they sit in the reply.
+   bool FindActionJson(const string &reply, nlohmann::json &actions)
+   {
+      nlohmann::json fallback;
+      bool hasFallback = false;
+      const auto consider = [&](nlohmann::json &&parsed) -> bool
+      {
+         if (!parsed.is_object())
+            return false;
+         if (parsed.contains("actions") && parsed["actions"].is_array())
+         {
+            actions = std::move(parsed);
+            return true;
+         }
+         if (!hasFallback && parsed.contains("action"))
+         {
+            fallback = std::move(parsed);
+            hasFallback = true;
+         }
+         return false;
+      };
+
+      const auto tryAt = [&](const size_t start) -> bool
+      {
+         string block;
+         if (!ExtractJsonBlock(reply, start, block))
+            return false;
+         try
+         {
+            return consider(nlohmann::json::parse(block));
+         }
+         catch (const std::exception &)
+         {
+            return false;
+         }
+      };
+
+      // Fenced blocks first: the protocol asks for one, and they may hold leading prose
+      size_t fence = reply.rfind("```");
+      while (fence != string::npos)
+      {
+         const size_t bodyStart = reply.find('\n', fence);
+         const size_t bodyEnd = bodyStart == string::npos ? string::npos : reply.find("```", bodyStart);
+         if (bodyStart != string::npos)
+         {
+            const size_t open = reply.find_first_of("[{", bodyStart);
+            if (open != string::npos && (bodyEnd == string::npos || open < bodyEnd) && tryAt(open))
+               return true;
+         }
+         fence = fence == 0 ? string::npos : reply.rfind("```", fence - 1);
+      }
+
+      // Bare JSON: every opening brace, newest first
+      for (size_t pos = reply.rfind('{'); pos != string::npos; pos = pos == 0 ? string::npos : reply.rfind('{', pos - 1))
+         if (tryAt(pos))
+            return true;
+
+      if (hasFallback)
+      {
+         actions = std::move(fallback);
+         return true;
+      }
+      return false;
+   }
+
+   // Item type of an action type name ("bumper", "light"…), using the engine's own names
+   ItemTypeEnum PartTypeFromName(const string &name)
+   {
+      string lower = name;
+      std::ranges::transform(lower, lower.begin(), [](const unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      if (lower == "wall")
+         lower = "surface";
+      else if (lower == "target")
+         lower = "hittarget";
+      else if (lower == "text")
+         lower = "textbox";
+      const int type = JSONSerializer::GetPartTypeFromName(lower);
+      return type < 0 ? eItemInvalid : static_cast<ItemTypeEnum>(type);
+   }
+
+   const char *PartTypeName(const ItemTypeEnum type)
+   {
+      const char *const name = JSONSerializer::GetPartTypeName(static_cast<int>(type));
+      return name != nullptr ? name : "unknown";
    }
 
 } // namespace
@@ -60,7 +214,8 @@ void IAAssistantUI::Open(const string &initialContext, const string &seedPrompt)
    if (!initialContext.empty())
       m_context = initialContext;
    if (m_chat.empty())
-      m_chat.push_back({ ChatLine::Role::System, Tr("VPX assistant: analyse the table, suggest changes or write VBScript, then apply a reply to the runtime with Run script."), {} });
+      m_chat.push_back({ ChatLine::Role::System,
+         Tr("VPX assistant: analyse the table, rewrite its script or its description, add and move parts, then apply the reply to the table with Apply (or run it in game with Run script)."), {} });
    if (!seedPrompt.empty())
    {
       m_input = seedPrompt;
@@ -83,24 +238,67 @@ void IAAssistantUI::AppendContext(const string &chunk)
 
 string IAAssistantUI::BuildTableContext() const
 {
-   if (g_pplayer == nullptr || g_pplayer->m_ptable == nullptr)
+   PinTable *const table = g_pplayer != nullptr ? g_pplayer->m_ptable : nullptr;
+   if (table == nullptr)
       return {};
-   const string path = PathToUTF8(g_pplayer->m_ptable->m_filename);
-   iaassistant::TableAnalysis analysis = iaassistant::analyze_table_path(path);
-   if (analysis.elements.empty())
+
+   const auto line = [](std::ostringstream &out, const char *label, const string &value)
    {
-      // Folder pack: play path may be the .vpz zip inside a directory that has table.json
-      const std::filesystem::path parent = g_pplayer->m_ptable->m_filename.parent_path();
-      analysis = iaassistant::analyze_table_path(PathToUTF8(parent));
-   }
+      if (!value.empty())
+         out << label << ": " << value << '\n';
+   };
+
    std::ostringstream out;
-   out << "Table: " << path << "\nparts: " << analysis.elements.size() << '\n';
-   size_t n = 0;
-   for (const auto &el : analysis.elements)
+   out << "Table file: " << PathToUTF8(table->m_filename) << '\n';
+   line(out, "Name", table->m_tableName);
+   line(out, "Author", table->m_author);
+   line(out, "Version", table->m_version);
+   line(out, "Release date", table->m_releaseDate);
+   line(out, "Email", table->m_authorEMail);
+   line(out, "Website", table->m_webSite);
+   line(out, "Blurb", table->m_blurb);
+   line(out, "Description", table->m_description);
+   line(out, "Rules", table->m_rules);
+   if (table->m_script_protected)
+      out << "Script: protected, not readable\n";
+
+   // Parts: script name, type and position, everything the editor can move or delete
+   const vector<IEditable *> &parts = table->GetParts();
+   out << "Parts (" << parts.size() << "):\n";
+   size_t listed = 0;
+   for (const IEditable *const part : parts)
    {
-      out << "- " << el.name << " type=" << static_cast<int>(el.type) << " @(" << el.x << ',' << el.y << ")\n";
-      if (++n >= 40)
+      const string name = part->GetName();
+      if (name.empty())
+         continue;
+      const Vertex2D center = part->GetCenter();
+      out << "- " << name << " type=" << PartTypeName(part->GetItemType()) << " x=" << static_cast<int>(center.x)
+          << " y=" << static_cast<int>(center.y) << '\n';
+      if (++listed >= 400)
+      {
+         out << "… (" << parts.size() - listed << " more parts)\n";
          break;
+      }
+   }
+
+   // Collections, as the model needs them to wire a new part to a collection
+   const auto &collections = table->GetCollections();
+   if (!collections.empty())
+   {
+      out << "Collections (" << collections.size() << "):\n";
+      for (const Collection *const collection : collections)
+         out << "- " << collection->m_name << " (" << collection->GetParts().size() << " parts)\n";
+   }
+
+   // Script: enough to code without flooding the smallest model windows
+   constexpr size_t maxScript = 12000;
+   if (!table->m_script_text.empty() && !table->m_script_protected)
+   {
+      out << "Script (" << table->m_script_text.size() << " bytes):\n";
+      if (table->m_script_text.size() > maxScript)
+         out << table->m_script_text.substr(0, maxScript) << "\n… (script truncated)\n";
+      else
+         out << table->m_script_text << '\n';
    }
    return out.str();
 }
@@ -187,9 +385,11 @@ void IAAssistantUI::SendCurrentPrompt()
    m_input.clear();
    m_scrollToBottom = true;
 
-   string full = prompt;
+   string full = ActionProtocol();
+   full += "\n\n---\n\n";
    if (!m_context.empty())
-      full = "Contexte:\n" + m_context + "\n\nQuestion:\n" + prompt;
+      full += "Context:\n" + m_context + "\n\n";
+   full += "Request:\n" + prompt;
 
    m_busy = true;
 
@@ -266,6 +466,274 @@ void IAAssistantUI::RunLastReplyAsScript()
       m_liveUI.m_debuggerUI.AddLog("[IA] script executed (" + std::to_string(script.size()) + " chars)");
 }
 
+void IAAssistantUI::ApplyLastReplyActions()
+{
+   string reply;
+   for (auto it = m_chat.rbegin(); it != m_chat.rend(); ++it)
+      if (it->role == ChatLine::Role::Assistant)
+      {
+         reply = it->text;
+         break;
+      }
+   if (reply.empty())
+   {
+      m_liveUI.PushNotification(Tr("AI: no reply to apply"), 3000);
+      return;
+   }
+
+   nlohmann::json payload;
+   if (!FindActionJson(reply, payload))
+   {
+      m_liveUI.PushNotification(Tr("AI: no action block in the last reply"), 4000);
+      return;
+   }
+   if (!payload.contains("actions") && payload.contains("action"))
+      payload = nlohmann::json { { "actions", nlohmann::json::array({ payload }) } };
+   if (!payload.contains("actions") || !payload["actions"].is_array())
+   {
+      m_liveUI.PushNotification(Tr("AI: the action block is not an action list"), 4000);
+      return;
+   }
+
+   EditorUI &editor = m_liveUI.m_editorUI;
+   PinTable *const table = editor.m_table != nullptr ? editor.m_table : (g_pplayer != nullptr ? g_pplayer->m_ptable : nullptr);
+   if (table == nullptr)
+   {
+      m_liveUI.PushNotification(Tr("AI: no table open"), 3000);
+      return;
+   }
+   if (table->IsLocked())
+   {
+      m_liveUI.PushNotification(Tr("AI: the table is locked"), 3000);
+      return;
+   }
+   const bool editorOpen = m_liveUI.IsEditorUIOpened();
+
+   const auto findPart = [table](const string &name) -> IEditable *
+   {
+      if (name.empty())
+         return nullptr;
+      for (IEditable *const part : table->GetParts())
+         if (part->GetName() == name)
+            return part;
+      const string lower = lowerCase(name);
+      for (IEditable *const part : table->GetParts())
+         if (lowerCase(part->GetName()) == lower)
+            return part;
+      return nullptr;
+   };
+
+   int applied = 0;
+   vector<string> errors;
+   for (const auto &action : payload["actions"])
+   {
+      string error;
+      if (!action.is_object() || !action.contains("action") || !action["action"].is_string())
+      {
+         errors.push_back("action without a name");
+         continue;
+      }
+      const string kind = action["action"].get<string>();
+
+      if (kind == "set_table_info")
+      {
+         const nlohmann::json fields = action.value("fields", nlohmann::json::object());
+         if (!fields.is_object())
+            error = "set_table_info: 'fields' is not an object";
+         else
+         {
+            const auto set = [&fields](const char *key, string &target)
+            {
+               if (fields.contains(key) && fields[key].is_string())
+               {
+                  target = fields[key].get<string>();
+                  return true;
+               }
+               return false;
+            };
+            bool changed = set("name", table->m_tableName);
+            changed |= set("author", table->m_author);
+            changed |= set("version", table->m_version);
+            changed |= set("release_date", table->m_releaseDate);
+            changed |= set("email", table->m_authorEMail);
+            changed |= set("website", table->m_webSite);
+            changed |= set("blurb", table->m_blurb);
+            changed |= set("description", table->m_description);
+            changed |= set("rules", table->m_rules);
+            if (fields.contains("custom_info") && fields["custom_info"].is_object())
+               for (const auto &[tag, value] : fields["custom_info"].items())
+               {
+                  const string content = value.is_string() ? value.get<string>() : value.dump();
+                  bool replaced = false;
+                  for (auto &[existingTag, existingContent] : table->m_customInfo)
+                     if (existingTag == tag)
+                     {
+                        existingContent = content;
+                        replaced = true;
+                        break;
+                     }
+                  if (!replaced)
+                     table->m_customInfo.emplace_back(tag, content);
+                  changed = true;
+               }
+            if (changed)
+               table->SetDirty(SaveDirtyState::Dirty);
+            else
+               error = "set_table_info: no known field";
+         }
+      }
+      else if (kind == "set_script")
+      {
+         if (!action.contains("code") || !action["code"].is_string())
+            error = "set_script: 'code' missing";
+         else if (table->m_script_protected)
+            error = "set_script: the script of this table is protected";
+         else
+         {
+            table->m_script_text = action["code"].get<string>();
+            table->SetDirtyScript(SaveDirtyState::Dirty);
+         }
+      }
+      else if (kind == "add_part")
+      {
+         const string typeName = action.value("type", "");
+         const ItemTypeEnum type = PartTypeFromName(typeName);
+         if (!editorOpen)
+            error = "add_part: the editor must be open";
+         else if (type == eItemInvalid)
+            error = "add_part: unknown part type '" + typeName + "'";
+         else
+         {
+            const float x = action.value("x", 400.f);
+            const float y = action.value("y", 800.f);
+            editor.CreatePart(type, Vertex2D(x, y));
+            IEditable *const created = (editor.m_selection.GetType() == Selection::S_EDITABLE && editor.m_selection.GetPart() != nullptr)
+               ? editor.m_selection.GetPart()->GetEditable()
+               : nullptr;
+            if (created == nullptr)
+               error = "add_part: the editor refused to create the part";
+            else
+            {
+               if (action.contains("name") && action["name"].is_string())
+                  created->SetName(action["name"].get<string>());
+               table->SetDirty(SaveDirtyState::Dirty);
+            }
+         }
+      }
+      else if (kind == "move_part")
+      {
+         IEditable *const part = findPart(action.value("name", ""));
+         if (!editorOpen)
+            error = "move_part: the editor must be open";
+         else if (part == nullptr)
+            error = "move_part: part not found";
+         else
+         {
+            const Vertex2D center = part->GetCenter();
+            const Vertex2D target(action.value("x", center.x), action.value("y", center.y));
+            part->Translate(Vertex2D(target.x - center.x, target.y - center.y));
+            table->SetDirty(SaveDirtyState::Dirty);
+            if (editor.m_renderer)
+               editor.m_renderer->MarkStaticsDirty();
+         }
+      }
+      else if (kind == "rename_part")
+      {
+         IEditable *const part = findPart(action.value("name", ""));
+         const string newName = action.value("new_name", "");
+         if (part == nullptr)
+            error = "rename_part: part not found";
+         else if (newName.empty())
+            error = "rename_part: 'new_name' missing";
+         else
+         {
+            part->SetName(newName);
+            if (part->GetName() != newName)
+               error = "rename_part: '" + newName + "' is already used";
+            else
+               table->SetDirty(SaveDirtyState::Dirty);
+         }
+      }
+      else if (kind == "delete_part")
+      {
+         IEditable *const part = findPart(action.value("name", ""));
+         if (!editorOpen)
+            error = "delete_part: the editor must be open";
+         else if (part == nullptr)
+            error = "delete_part: part not found";
+         else
+         {
+            const auto it = editor.m_editableMap.find(part);
+            if (it == editor.m_editableMap.end())
+               error = "delete_part: part is not editable";
+            else
+            {
+               editor.SetSelection(Selection(it->second));
+               editor.DeleteSelection();
+               table->SetDirty(SaveDirtyState::Dirty);
+            }
+         }
+      }
+      else if (kind == "set_table_setting")
+      {
+         const string group = action.value("group", "");
+         const string prop = action.value("prop", "");
+         const auto propId = Settings::GetRegistry().GetPropertyId(group, prop);
+         if (!propId.has_value())
+            error = "set_table_setting: unknown setting '" + group + "." + prop + "'";
+         else if (!action.contains("value"))
+            error = "set_table_setting: 'value' missing";
+         else
+         {
+            Settings &settings = table->GetSettings();
+            const nlohmann::json &value = action["value"];
+            switch (propId->type)
+            {
+            case VPX::Properties::PropertyRegistry::StoreType::Float:
+               if (value.is_number())
+                  settings.Set(*propId, value.get<float>(), true);
+               else
+                  error = "set_table_setting: a number is expected";
+               break;
+            case VPX::Properties::PropertyRegistry::StoreType::Int:
+               if (value.is_number() || value.is_boolean())
+                  settings.Set(*propId, value.is_boolean() ? (value.get<bool>() ? 1 : 0) : value.get<int>(), true);
+               else
+                  error = "set_table_setting: a number is expected";
+               break;
+            case VPX::Properties::PropertyRegistry::StoreType::String:
+               if (value.is_string())
+                  settings.Set(*propId, value.get<string>(), true);
+               else
+                  error = "set_table_setting: a string is expected";
+               break;
+            }
+            if (error.empty())
+               table->SetDirty(SaveDirtyState::Dirty);
+         }
+      }
+      else
+         error = "unknown action '" + kind + "'";
+
+      if (error.empty())
+         ++applied;
+      else
+         errors.push_back(error);
+   }
+
+   std::ostringstream report;
+   report << Tr("Actions applied:") << ' ' << applied << " / " << payload["actions"].size();
+   if (!errors.empty())
+   {
+      report << '\n' << Tr("Errors:");
+      for (const string &error : errors)
+         report << '\n' << "  - " << error;
+   }
+   m_chat.push_back({ ChatLine::Role::System, report.str(), NowStamp() });
+   m_scrollToBottom = true;
+   m_liveUI.PushNotification(applied > 0 ? Tr("AI: table updated") : Tr("AI: no action applied"), 4000);
+}
+
 void IAAssistantUI::CopyLastAssistantReply() const
 {
    string text;
@@ -325,6 +793,11 @@ void IAAssistantUI::RenderToolbar()
       RunLastReplyAsScript();
    if (ImGui::IsItemHovered())
       ImGui::SetTooltip("%s", Tr("Run the last reply as a table script"));
+   ImGui::SameLine();
+   if (IconButtonInk(ICON_LC_ZAP, "##IAApply"))
+      ApplyLastReplyActions();
+   if (ImGui::IsItemHovered())
+      ImGui::SetTooltip("%s", Tr("Apply the json actions of the last reply to the table (info, script, parts, settings)"));
    ImGui::SameLine();
    if (IconButtonInk(ICON_LC_TRASH_2, "##IAClear"))
    {
@@ -426,7 +899,10 @@ void IAAssistantUI::RenderComposer(const float dpi)
    ImGui::SetNextItemWidth(-1.f);
    const ImVec2 inputPos = ImGui::GetCursorScreenPos();
    const float inputHeight = ImGui::GetTextLineHeight() * 2.6f + 2.f * style.FramePadding.y;
-   const bool submitted = ImGui::InputTextMultiline("##IAInput", &m_input, ImVec2(-1.f, inputHeight), ImGuiInputTextFlags_CtrlEnterForNewLine);
+   // EnterReturnsTrue is what makes InputText return true on Enter only: without it the return
+   // value means "the buffer changed", so the message was sent on every typed letter.
+   const bool submitted = ImGui::InputTextMultiline("##IAInput", &m_input, ImVec2(-1.f, inputHeight),
+      ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine);
    if (m_input.empty() && !ImGui::IsItemActive())
       ImGui::GetWindowDrawList()->AddText(ImVec2(inputPos.x + style.FramePadding.x + 2.f, inputPos.y + style.FramePadding.y),
          ImGui::GetColorU32(ImGuiCol_TextDisabled), Tr("Message the assistant…"));

@@ -13,6 +13,7 @@
 #include "editor/Selection.h"
 #include "editor/EditorChrome.h"
 #include "editor/OutlinerPanel.h"
+#include "editor/IAAssistantPrefsModal.h"
 #include "editor/PartLibraryPanel.h"
 #include "editor/PluginsModal.h"
 #include "editor/PropertiesPanel.h"
@@ -70,6 +71,7 @@ class EditorUI final
    friend class PartLibraryPane;
    friend class ScriptPanel;
    friend class TableReportModal;
+   friend class IAAssistantPrefsModal;
    friend class ScriptPane;
    friend class BlueprintPane;
    friend class ViewportPane;
@@ -124,6 +126,7 @@ private:
    RendererInspectionModal m_inspectionModal;
    PluginsModal m_pluginsModal;
    TableReportModal m_reportModal;
+   IAAssistantPrefsModal m_iaPrefsModal; // IA Assistant connection settings (provider, key, model…)
    PartLibraryPanel m_partLibrary;
    ScriptPanel m_scriptPanel;
 
