@@ -176,6 +176,8 @@ CHOISIR UNE TABLE
 15. Si le ROM PinMAME de la table manque (~/.pinmame/roms), une fenêtre le
     signale avant de lancer : installez le .zip, ou lancez quand même
     (PinMAME démarre sans ROM et le moteur plante).
+16. Une table copiée à moitié (fichier .vpx incomplet) est signalée aussi :
+    le moteur la refuserait au lieu de l'ouvrir vide.
 
 ÉDITEUR
 Le bouton « Éditeur » en bas de cette fenêtre ouvre l'éditeur de tables
@@ -907,6 +909,23 @@ rom_set_available() {
    return 1
 }
 
+# A VPX/VPZ file is an OLE container: an interrupted copy or download is not a
+# multiple of its sector size, and the engine then refuses it (or opens it
+# empty, which is what made the assistant report on nothing).
+container_looks_complete() {
+   local path="$1" size sig shift
+   [[ -f "${path}" ]] || return 0
+   size="$(stat -c %s -- "${path}" 2>/dev/null)" || return 0
+   [[ -n "${size}" ]] || return 0
+   sig="$(head -c 8 -- "${path}" 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+   # Not an OLE container (JSON pack, Future Pinball file…): nothing to say
+   [[ "${sig}" == "d0cf11e0a1b11ae1" ]] || return 0
+   shift="$(od -An -tu1 -j30 -N2 -- "${path}" 2>/dev/null | awk '{print $1 + 256 * $2}')"
+   [[ -n "${shift}" ]] || return 0
+   (( shift >= 9 && shift <= 12 )) || return 0
+   (( size % (1 << shift) == 0 ))
+}
+
 # Warn when a table picked from the file dialog is already known: same path in
 # the list, or another copy with the same name and size (a likely duplicate).
 warn_if_listed() {
@@ -1210,6 +1229,21 @@ while true; do
       record_game "${TABLE}" "${GAME_START}" "$(date +%s)" "${GAME_STATUS}"
       picker_hold_release "${TABLE}" || true
       continue
+   fi
+
+   # Copie interrompue : le conteneur VPX n'est pas complet.
+   if ! container_looks_complete "${TABLE}"; then
+      message="Le fichier de la table n'est pas un conteneur VPX complet :
+
+$(basename "${TABLE}")
+$(stat -c %s -- "${TABLE}" 2>/dev/null) octets
+
+La copie ou le téléchargement a été interrompu. Le moteur refusera la table
+(ou l'ouvrira vide). Copiez-la de nouveau, ou lancez-la quand même."
+      if ! ask_yes_no "Table incomplète" "${message}" \
+         "Lancer quand même" "Retour à la liste"; then
+         continue
+      fi
    fi
 
    # ROM PinMAME absente : l'émulation démarre sans elle et le moteur plante.

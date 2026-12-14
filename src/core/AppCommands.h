@@ -33,6 +33,9 @@ protected:
    explicit TableBasedCommand(const std::filesystem::path& tableFilename);
    CComObject<PinTable>* LoadTable();
 
+   // Result of the last LoadTable(): S_OK, or the error the loader reported. A
+   // damaged container still yields a table, but an empty one.
+   HRESULT m_loadResult = S_OK;
    std::filesystem::path m_tableIniFileName;
    const std::filesystem::path m_tableFilename;
 };
@@ -59,6 +62,7 @@ public:
    explicit PlayTableCommand(const std::filesystem::path& tableFilename);
    ~PlayTableCommand() override = default;
    void Execute() override;
+   int GetExitCode() const override { return m_exitCode; }
 
    // Native measurement support: end the session after a number of rendered frames instead of asking
    // the table script to add a timer that calls QuitPlayer, and dump the frame timings as JSON
@@ -70,6 +74,7 @@ private:
    int m_runFrames = 0; // 0: play until the table (or the user) ends it
    bool m_exitWhenDone = false; // '-exit': no pause menu, close the application once the session ends
    std::filesystem::path m_metricsFileName; // '-DumpMetrics': empty disables the JSON dump
+   int m_exitCode = 0; // 1 when the table could not be read
 };
 
 class AuditTableCommand : public TableBasedCommand

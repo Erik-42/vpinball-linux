@@ -104,6 +104,12 @@ crashes the engine a second later (`SIGSEGV` in `at91_execute`). The answer is
 remembered per table in `~/.local/share/VPinballX/table-roms.tsv`, so a table
 is only read once.
 
+A table whose file is not a complete VPX container is reported too: an
+interrupted copy or download is not a multiple of the container's sector size,
+so the launcher offers **Retour à la liste**, and the engine refuses the file
+instead of opening an empty playfield (`vpinball -Play` then exits with code 1
+and logs what is wrong). Copy the table again to fix it.
+
 The picker lists known tables next to a search field, with a star column for
 favorites, the **Highscore** and **Joueur** columns, the **★ Favoris** and
 **Infos** buttons and the sort menu **Tri** above the list, and the buttons

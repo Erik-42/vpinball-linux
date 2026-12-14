@@ -81,7 +81,18 @@ CComObject<PinTable>* TableBasedCommand::LoadTable()
    CComObject<PinTable>::CreateInstance(&table);
    table->AddRef();
    VPXFileFeedback feedback;
-   table->LoadGameFromFilename(m_tableFilename, feedback);
+   m_loadResult = table->LoadGameFromFilename(m_tableFilename, feedback);
+   if (FAILED(m_loadResult))
+   {
+      string reason;
+      if (m_loadResult == APPX_E_BLOCK_HASH_INVALID)
+         reason = "the content does not match the hash stored in the file"s;
+      else if (m_loadResult == APPX_E_CORRUPT_CONTENT)
+         reason = "the file is corrupted or truncated"s;
+      else
+         reason = "error " + std::to_string(static_cast<int>(m_loadResult));
+      PLOGE << "Table '" << PathToUTF8(m_tableFilename) << "' could not be read: " << reason;
+   }
    if (!m_tableIniFileName.empty() && FileExists(m_tableIniFileName))
       table->SetSettingsFileName(m_tableIniFileName);
    return table;
@@ -203,11 +214,27 @@ PlayTableCommand::PlayTableCommand(const std::filesystem::path& tableFilename)
 
 void PlayTableCommand::Execute()
 {
+   CComObject<PinTable>* table = LoadTable();
+
+   // A damaged file (truncated container, wrong hash) still gives a table, but an
+   // empty one: running it opens an empty playfield and the assistant then reports
+   // on nothing. Say what happened and stop instead.
+   if (FAILED(m_loadResult) && table->GetParts().empty())
+   {
+      ShowMessage(MsgSeverity::Error,
+         "The table '"s + PathToUTF8(m_tableFilename) + "' could not be read: the file is damaged or incomplete "
+         "(no part could be loaded). Download or copy the table again.",
+         "Table not loaded"s);
+      table->Release();
+      m_exitCode = 1;
+      return;
+   }
+
    RuntimeMetrics &metrics = RuntimeMetrics::Instance();
    if (!m_metricsFileName.empty())
       metrics.SetOutputPath(m_metricsFileName);
    const string tablePath = PathToUTF8(m_tableFilename);
-   RunPlayerSessions(LoadTable(), Player::PlayMode::Play,
+   RunPlayerSessions(table, Player::PlayMode::Play,
       [this, &metrics, &tablePath](Player *const player)
       {
          if (m_runFrames > 0)
