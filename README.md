@@ -236,6 +236,13 @@ desktop theme (indigo cabinet in a dark theme, cream playfield in a light one);
 `VPINBALL_HELP_THEME=dark|light` forces one. `vpinball-play --help` still
 prints the text as plain text.
 
+Before that window, the same script shows a short welcome card: the logo in a
+rounded emblem, the title, a row of lamps running in chase and a pulsing bar, so
+the desktop has time to open the real window instead of showing an empty screen
+for a second. It stays up 0.9 s and the help window is built while it is on
+screen; a click or a key skips it. `VPINBALL_SPLASH=0` removes it and
+`VPINBALL_SPLASH_MS=<ms>` changes its duration.
+
 In the editor, **Tools → Manage Plugins…** lists the plugins found at start-up
 (name, id, version, author, library, loaded state). Unchecking one unloads it
 immediately and stores the choice in the table's settings (same

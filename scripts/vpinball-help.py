@@ -22,6 +22,7 @@ import os
 import re
 import string
 import sys
+import time
 
 RESPONSE_EDITOR = 10
 
@@ -183,6 +184,22 @@ button.vpx-quit:hover {
    border-color: ${red};
    background-color: ${quit_hover_bg};
 }
+window.vpx-splash {
+   background-image: linear-gradient(160deg, ${header_a} 0%, ${header_b} 55%, ${header_c} 100%);
+   border: 1px solid ${card_border};
+   border-bottom: 3px solid ${amber};
+}
+.vpx-emblem {
+   background-color: #071226;
+   border: 2px solid rgba(240, 169, 31, 0.45);
+   border-radius: 16px;
+   padding: 6px;
+}
+.vpx-splash-title { color: #ffffff; font-size: 27px; font-weight: 800; letter-spacing: 1px; }
+.vpx-splash-sub { color: ${amber}; font-size: 11px; font-weight: 700; letter-spacing: 6px; }
+.vpx-dot-dim { background-color: #2b2542; }
+.vpx-splash-bar trough { background-color: #241f38; border-radius: 4px; min-height: 7px; }
+.vpx-splash-bar progress { background-color: ${amber}; border-radius: 4px; min-height: 7px; }
 """
 )
 
@@ -348,29 +365,30 @@ def prefers_dark():
         return True
 
 
-class HelpWindow:
-    def __init__(self, text, title):
-        import gi
+class Theme:
+    """Palette and stylesheet shared by the intro card and the help window."""
 
-        gi.require_version("Gtk", "3.0")
-        gi.require_version("Gdk", "3.0")
-        gi.require_version("GdkPixbuf", "2.0")
-        from gi.repository import Gdk, GdkPixbuf, Gtk
-
+    def __init__(self, Gtk, Gdk, GdkPixbuf):
         self.Gtk = Gtk
         self.Gdk = Gdk
         self.GdkPixbuf = GdkPixbuf
-        self.logo = find_logo()
-
+        self.palette = PALETTES["dark" if prefers_dark() else "light"]
         provider = Gtk.CssProvider()
-        provider.load_from_data(
-            CSS_TEMPLATE.substitute(PALETTES["dark" if prefers_dark() else "light"]).encode()
-        )
+        provider.load_from_data(CSS_TEMPLATE.substitute(self.palette).encode())
         screen = Gdk.Screen.get_default()
         if screen is not None:
             Gtk.StyleContext.add_provider_for_screen(
                 screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
+
+
+class HelpWindow:
+    def __init__(self, text, title, theme):
+        Gtk = theme.Gtk
+        self.Gtk = Gtk
+        self.Gdk = theme.Gdk
+        self.GdkPixbuf = theme.GdkPixbuf
+        self.logo = find_logo()
 
         text_title, sections = parse_help(text)
         self.dialog = Gtk.Dialog(title=title, modal=True)
@@ -559,6 +577,142 @@ class HelpWindow:
         return 1
 
 
+SPLASH_SECONDS = 0.9
+
+
+def splash_seconds():
+    """How long the intro card stays up; 0 skips it (VPINBALL_SPLASH*)."""
+    if os.environ.get("VPINBALL_SPLASH", "").strip().lower() in ("0", "off", "no"):
+        return 0.0
+    raw = os.environ.get("VPINBALL_SPLASH_MS", "").strip()
+    if raw.isdigit():
+        return max(0.0, int(raw) / 1000.0)
+    return SPLASH_SECONDS
+
+
+class Splash:
+    """Intro card shown while the desktop finishes starting the windows.
+
+    The lamps of the playfield run in chase and the bar pulses, so the wait
+    reads as an attract mode instead of a frozen screen. A click or a key
+    closes it at once.
+    """
+
+    LAMP_COLORS = ("amber", "red", "teal", "violet")
+
+    def __init__(self, theme):
+        Gtk = theme.Gtk
+        self.Gtk = Gtk
+        self.skipped = False
+        self.step = -1
+
+        self.window = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        self.window.get_style_context().add_class("vpx-splash")
+        self.window.set_decorated(False)
+        self.window.set_resizable(False)
+        self.window.set_position(Gtk.WindowPosition.CENTER)
+        self.window.set_keep_above(True)
+        self.window.set_skip_taskbar_hint(True)
+        self.window.set_default_size(540, 352)
+        self.window.connect("destroy", self.on_dismiss)
+        self.window.connect("key-press-event", self.on_dismiss)
+        self.window.connect("button-press-event", self.on_dismiss)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.set_border_width(24)
+        self.window.add(box)
+
+        logo = find_logo()
+        if logo:
+            try:
+                pixbuf = theme.GdkPixbuf.Pixbuf.new_from_file_at_scale(logo, 92, 92, True)
+                image = Gtk.Image.new_from_pixbuf(pixbuf)
+                # the logo carries its own dark background: a rounded frame in
+                # the same colour turns it into the emblem of the machine
+                emblem = Gtk.Box()
+                emblem.get_style_context().add_class("vpx-emblem")
+                emblem.set_halign(Gtk.Align.CENTER)
+                emblem.add(image)
+                box.pack_start(emblem, False, False, 0)
+            except Exception:  # unreadable image: the card still works
+                pass
+
+        title = Gtk.Label(label="Visual Pinball X")
+        title.get_style_context().add_class("vpx-splash-title")
+        box.pack_start(title, False, False, 0)
+        subtitle = Gtk.Label(label="Linux")
+        subtitle.get_style_context().add_class("vpx-splash-sub")
+        box.pack_start(subtitle, False, False, 0)
+
+        lamps = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=9)
+        lamps.set_halign(Gtk.Align.CENTER)
+        lamps.set_margin_top(14)
+        lamps.set_margin_bottom(16)
+        self.lamps = []
+        for index in range(9):
+            lamp = Gtk.Label()
+            context = lamp.get_style_context()
+            context.add_class("vpx-dot")
+            context.add_class("vpx-dot-%s" % self.LAMP_COLORS[index % len(self.LAMP_COLORS)])
+            context.add_class("vpx-dot-dim")
+            lamps.pack_start(lamp, False, False, 0)
+            self.lamps.append(lamp)
+        box.pack_start(lamps, False, False, 0)
+
+        self.bar = Gtk.ProgressBar()
+        self.bar.set_pulse_step(0.1)
+        self.bar.set_size_request(320, -1)
+        self.bar.get_style_context().add_class("vpx-splash-bar")
+        bar_row = Gtk.Box()
+        bar_row.set_halign(Gtk.Align.CENTER)
+        bar_row.add(self.bar)
+        box.pack_start(bar_row, False, False, 0)
+
+        status = Gtk.Label(label="Préparation des tables…")
+        status.get_style_context().add_class("vpx-dim")
+        status.set_margin_top(6)
+        box.pack_start(status, False, False, 0)
+
+    def on_dismiss(self, *_args):
+        self.skipped = True
+        return True
+
+    def paint(self, step):
+        """Light a group of lamps that runs along the row."""
+        if step == self.step:
+            return
+        self.step = step
+        for index, lamp in enumerate(self.lamps):
+            lit = (index - step) % len(self.lamps) < 3
+            context = lamp.get_style_context()
+            if lit:
+                context.remove_class("vpx-dot-dim")
+            else:
+                context.add_class("vpx-dot-dim")
+        self.bar.pulse()
+
+    def show(self):
+        self.window.show_all()
+        self.paint(0)
+
+    def wait(self, seconds):
+        """Keep the card up for a while, without freezing the window."""
+        Gtk = self.Gtk
+        start = time.monotonic()
+        deadline = start + max(0.0, seconds)
+        while not self.skipped and time.monotonic() < deadline:
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            elapsed = time.monotonic() - start
+            self.paint(int(elapsed / 0.12))
+            time.sleep(0.01)
+        while Gtk.events_pending():
+            Gtk.main_iteration_do(False)
+
+    def close(self):
+        self.window.destroy()
+
+
 def run_dialog(text, title):
     try:
         import gi
@@ -571,7 +725,22 @@ def run_dialog(text, title):
         return 3
 
     try:
-        return HelpWindow(text, title).run()
+        from gi.repository import Gdk, GdkPixbuf, Gtk
+
+        theme = Theme(Gtk, Gdk, GdkPixbuf)
+        seconds = splash_seconds()
+        splash = Splash(theme) if seconds > 0 else None
+        started = time.monotonic()
+        if splash is not None:
+            # a few frames first, so the card is on screen before the help
+            # window is built (building it freezes the loop for ~0.5 s)
+            splash.show()
+            splash.wait(min(0.2, seconds))
+        window = HelpWindow(text, title, theme)
+        if splash is not None:
+            splash.wait(seconds - (time.monotonic() - started))
+            splash.close()
+        return window.run()
     except Exception as exc:  # never block the launcher on this window
         print("help: %s" % exc, file=sys.stderr)
         return 3
