@@ -76,6 +76,28 @@ To build specific plugins, name their targets:
 cmake --build build --target PinMAMEPlugin SerumPlugin
 ```
 
+The PinMAME, B2S and AltSound plugins include the libpinmame interfaces
+(`pinmame/libpinmame.h`, `pinmame/PinMAMEPlugin.h`), which `platforms/<platform>/external.sh`
+copies into `third-party/include/pinmame/` from the pinmame sources pinned by `PINMAME_SHA`
+in `platforms/config.sh`. Those files are not committed: fetch them before building these
+plugins in a tree where `external.sh` was not run:
+
+```bash
+SHA="$(grep -m1 '^PINMAME_SHA=' platforms/config.sh | cut -d= -f2)"
+mkdir -p third-party/include/pinmame
+for header in libpinmame.h PinMAMEPlugin.h; do
+   curl -fsSL "https://raw.githubusercontent.com/vpinball/pinmame/${SHA}/src/libpinmame/${header}" \
+      -o "third-party/include/pinmame/${header}"
+done
+# Linux: the plugins link against libpinmame; the one shipped next to them is enough
+cp plugins/pinmame/libpinmame.so.3.7.0 third-party/runtime-libs/linux-x64/
+ln -sfn libpinmame.so.3.7.0 third-party/runtime-libs/linux-x64/libpinmame.so
+```
+
+Then copy the rebuilt `build/plugins/<name>/plugin-<name>.so` over the shipped
+`plugins/<name>/plugin-<name>.so` (the prebuilt files in the tree) and into the
+portable stage / installed tree.
+
 ### Building and running the tests
 
 The `vpx-test` target (a doctest runner sharing the application sources, equivalent of the
