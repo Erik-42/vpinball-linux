@@ -787,6 +787,7 @@ def run_dialog(
     help_file="",
     sort_path="",
     engine="",
+    hold_path="",
 ):
     try:
         import gi
@@ -1463,16 +1464,43 @@ def run_dialog(
 
     dialog.connect("response", on_response)
 
-    dialog.show_all()
-    rebuild()
-    select_first_visible()
-
     # Duplicates are checked when the list opens, without asking the user
     def startup_check():
         check_duplicates(announce=True)
         return False
 
-    GLib.timeout_add(300, startup_check)
+    def open_dialog():
+        """Show the list and wait for the user (the rows are already built)."""
+        dialog.show_all()
+        select_first_visible()
+        GLib.timeout_add(300, startup_check)
+
+    rebuild()
+
+    # A picker started while a table was loading waits here: its GTK start-up
+    # (~1 s) is paid during the game, and the list shows as soon as the
+    # launcher writes the file it watches.
+    if hold_path:
+        def wait_for_launcher():
+            if not os.path.isfile(hold_path):
+                return True
+            try:
+                with open(hold_path, "r", encoding="utf-8", errors="replace") as handle:
+                    request = handle.read().strip()
+            except OSError:
+                request = ""
+            played = request.partition("\t")[2].strip()
+            if played:
+                # That game may have saved a score: read this row again.
+                state["scores"].pop(played, None)
+                state["stats"].pop(played, None)
+                rebuild()
+            open_dialog()
+            return False
+
+        GLib.timeout_add(20, wait_for_launcher)
+    else:
+        open_dialog()
 
     response = dialog.run()
     chosen = selected_path() if response in (Gtk.ResponseType.OK, Gtk.ResponseType.ACCEPT) else ""
@@ -1519,6 +1547,11 @@ def main(argv):
     parser.add_argument("--help-file", help="help text shown by the Aide button")
     parser.add_argument("--sort", help="remembered list order (one sort id)")
     parser.add_argument("--engine", help="vpinball binary the Infos button reads tables with")
+    parser.add_argument(
+        "--hold",
+        help="build the list now, show it when this file appears (written by the launcher "
+        "when the table closes): the GTK start-up is paid during the game",
+    )
     parser.add_argument("--title", default="Choisir une table Visual Pinball")
     parser.add_argument("--text", default="Tables")
     parser.add_argument("--self-test", metavar="QUERY", help="print matching rows and exit")
@@ -1547,6 +1580,7 @@ def main(argv):
         args.help_file,
         args.sort,
         args.engine,
+        args.hold,
     )
 
 

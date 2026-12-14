@@ -117,6 +117,11 @@ files stay the same (folder added, table removed, favorite toggled, file opened
 through **Autres fichiers**), so the list comes back at once after a game: no
 folder scan, no path resolution and no read of a thousand `VPReg.ini` between
 the end of a table and the list.
+The picker is also started while the table loads (`--hold`): its GTK start-up
+(~1 s) and the list build are paid during the game, and the window only has to
+be shown when the table closes (~0.1 s). The row of the table you just played
+is read again at that moment, so a new highscore or game count shows up
+immediately.
 
 - **Tri** orders the list: **Défaut** (order handed by the launcher),
   **Nom A→Z**, **Nom Z→A**, **Fichier récent** / **Fichier ancien** (date of

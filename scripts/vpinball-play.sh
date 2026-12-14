@@ -237,7 +237,7 @@ show_help() {
 
    # 1. GTK3 dialog: Continuer / Éditeur / Quitter.
    if helper="$(help_script)"; then
-      if command -v python3 >/dev/null 2>&1 && python3 -c 'import gi' >/dev/null 2>&1; then
+      if command -v python3 >/dev/null 2>&1; then
          rc=0
          python3 "${helper}" --file "${tmp}" --title="Visual Pinball X — Aide" 2>/dev/null || rc=$?
          case "${rc}" in
@@ -453,7 +453,7 @@ pick_with_dialog() {
 
    # 1. GTK3 dialog: search entry next to "Tables", Jouer / Autres fichiers / Quitter.
    if picker="$(picker_script)"; then
-      if command -v python3 >/dev/null 2>&1 && python3 -c 'import gi' >/dev/null 2>&1; then
+      if command -v python3 >/dev/null 2>&1; then
          rc=0
          answer="$(python3 "${picker}" --rows "${rows_file}" \
             --favorites "${FAVORITES_FILE}" --folders "${TABLE_FOLDERS_FILE}" \
@@ -670,7 +670,85 @@ table_rows_file() {
 }
 
 cleanup_rows_cache() {
+   picker_hold_stop
    [[ -n "${ROWS_CACHE_DIR}" ]] && rm -rf "${ROWS_CACHE_DIR}"
+   return 0
+}
+
+# A picker can be started while a table loads: its GTK start-up (~1 s, the
+# Gtk typelib alone is 0.65 s) is then paid during the game, and the list
+# appears as soon as the table closes. PICKER_HOLD_RC holds the answer of that
+# picker until the next opening uses it.
+PICKER_HOLD_PID=""
+PICKER_HOLD_RC=""
+PICKER_HOLD_TRIGGER=""
+PICKER_HOLD_ANSWER=""
+
+# Prints the cached rows file when it is still current, nothing otherwise.
+# (No rebuild here: starting a table must not wait for a folder scan.)
+rows_cache_if_current() {
+   local sig
+   [[ -n "${ROWS_CACHE_DIR}" && -s "${ROWS_CACHE_DIR}/rows.tsv" ]] || return 0
+   [[ -f "${ROWS_CACHE_DIR}/signature" ]] || return 0
+   sig="$(rows_signature)"
+   if [[ "$(cat "${ROWS_CACHE_DIR}/signature" 2>/dev/null)" == "${sig}" ]]; then
+      printf '%s\n' "${ROWS_CACHE_DIR}/rows.tsv"
+   fi
+   return 0
+}
+
+picker_hold_start() {
+   local rows_file="$1" picker
+   [[ -z "${PICKER_HOLD_PID}" ]] || return 0
+   [[ -n "${rows_file}" && -s "${rows_file}" ]] || return 0
+   command -v python3 >/dev/null 2>&1 || return 0
+   picker="$(picker_script)" || return 0
+   mkdir -p "${ROWS_CACHE_DIR}" 2>/dev/null || return 0
+
+   PICKER_HOLD_TRIGGER="${ROWS_CACHE_DIR}/picker-show"
+   PICKER_HOLD_ANSWER="${ROWS_CACHE_DIR}/picker-answer"
+   rm -f "${PICKER_HOLD_TRIGGER}"
+   : > "${PICKER_HOLD_ANSWER}" 2>/dev/null || return 0
+
+   python3 "${picker}" --rows "${rows_file}" \
+      --favorites "${FAVORITES_FILE}" --folders "${TABLE_FOLDERS_FILE}" \
+      --hidden "${HIDDEN_FILE}" --memory "${MEMORY_DIR}" --sort "${SORT_FILE}" \
+      --engine "${VPINBALL_BIN}" \
+      --help-dialog "$(help_script || true)" --help-file "${HELP_PATH}" \
+      --hold "${PICKER_HOLD_TRIGGER}" \
+      > "${PICKER_HOLD_ANSWER}" 2>/dev/null &
+   PICKER_HOLD_PID=$!
+   return 0
+}
+
+# Tells the waiting picker which table was played and waits for its answer.
+# Must run in the main shell: `wait` only knows its own children.
+picker_hold_release() {
+   local played="$1" rc=0
+   [[ -n "${PICKER_HOLD_PID}" ]] || return 1
+   if ! kill -0 "${PICKER_HOLD_PID}" 2>/dev/null; then
+      PICKER_HOLD_PID=""
+      return 1
+   fi
+   if ! printf 'play\t%s\n' "${played}" > "${PICKER_HOLD_TRIGGER}" 2>/dev/null; then
+      picker_hold_stop
+      return 1
+   fi
+   wait "${PICKER_HOLD_PID}" || rc=$?
+   PICKER_HOLD_PID=""
+   case "${rc}" in
+      0 | 1 | 4) PICKER_HOLD_RC="${rc}" ;;
+      *) PICKER_HOLD_RC="" ;; # crashed or GTK missing: open the list the usual way
+   esac
+   return 0
+}
+
+picker_hold_stop() {
+   if [[ -n "${PICKER_HOLD_PID}" ]]; then
+      kill "${PICKER_HOLD_PID}" 2>/dev/null
+      wait "${PICKER_HOLD_PID}" 2>/dev/null
+      PICKER_HOLD_PID=""
+   fi
    return 0
 }
 
@@ -679,10 +757,16 @@ cleanup_rows_cache() {
 pick_from_bundled() {
    local choice rows_file rc=0
 
-   rows_file="$(table_rows_file)" || return $?
-   [[ -n "${rows_file}" ]] || return 3
-
-   choice="$(pick_with_dialog "${rows_file}")" || rc=$?
+   if [[ -n "${PICKER_HOLD_RC}" ]]; then
+      # Picked up from the picker started during the game: the list is already
+      # built and shown, only the answer is left.
+      choice="$(cat "${PICKER_HOLD_ANSWER}" 2>/dev/null || true)"
+      rc="${PICKER_HOLD_RC}"
+   else
+      rows_file="$(table_rows_file)" || return $?
+      [[ -n "${rows_file}" ]] || return 3
+      choice="$(pick_with_dialog "${rows_file}")" || rc=$?
+   fi
 
    case "${rc}" in
       0)
@@ -1100,6 +1184,8 @@ while true; do
    TABLE=""
    rc=0
    TABLE="$(choose_table)" || rc=$?
+   # The answer of a picker started during the previous game is consumed.
+   PICKER_HOLD_RC=""
 
    if (( rc == 2 )); then
       # Quitter depuis la liste
@@ -1117,10 +1203,12 @@ while true; do
    if is_future_pinball_table "${TABLE}"; then
       # Future Pinball (Wine) : le moteur VPX ne lit pas les .fpt et la copie
       # dans ~/.local/share casserait les dossiers attendus par le jeu.
+      picker_hold_start "$(rows_cache_if_current)"
       GAME_START="$(date +%s)"
       GAME_STATUS=0
       play_future_pinball "${TABLE}" || GAME_STATUS=$?
       record_game "${TABLE}" "${GAME_START}" "$(date +%s)" "${GAME_STATUS}"
+      picker_hold_release "${TABLE}" || true
       continue
    fi
 
@@ -1142,9 +1230,13 @@ de la table pour un ROM que vous avez."
    fi
 
    TABLE="$(ensure_writable_table "${TABLE}")"
+   # La liste suivante se prépare pendant la partie : son démarrage GTK est
+   # payé pendant le chargement de la table, pas au retour.
+   picker_hold_start "$(rows_cache_if_current)"
    # Ne pas utiliser exec : après la partie on revient ici
    GAME_START="$(date +%s)"
    GAME_STATUS=0
    "${VPINBALL_BIN}" -Play "${TABLE}" || GAME_STATUS=$?
    record_game "${TABLE}" "${GAME_START}" "$(date +%s)" "${GAME_STATUS}"
+   picker_hold_release "${TABLE}" || true
 done
