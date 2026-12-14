@@ -30,8 +30,10 @@ Duplicates: tables sharing a file name and a size under different paths are
             again on demand.
 
 Memory    : "$VPINBALL_TABLE_MEMORY"/<md5 of the path> holds games.tsv (one
-            line per played game) and a copy of the values the table saved
-            through SaveValue (user/VPReg.ini: credits, high scores, …).
+            line per played game), a copy of the values the table saved
+            through SaveValue (user/VPReg.ini: credits, high scores, …) and
+            the F12 information the engine wrote for the table
+            (tableinfo.json), re-read only when the table file changes.
             The "Infos" button shows them for the selected table.
 
 Scores    : the "Highscore" and "Joueur" columns show the best score saved by
@@ -56,6 +58,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import unicodedata
 
 STAR_ON = "★"
@@ -664,6 +667,55 @@ def read_table_info(engine, table_path):
     return None, "le moteur n'a rien renvoyé pour cette table"
 
 
+def table_info_stamp(table_path):
+    """Size and modification time of the table file, as one comparable string."""
+    try:
+        stat = os.stat(table_path)
+    except OSError:
+        return ""
+    return "%d\t%d" % (stat.st_size, stat.st_mtime_ns)
+
+
+def cached_table_info(memory_dir, table_path):
+    """The engine answer kept for this table, when the file did not change.
+
+    '-TableInfo' loads the whole table (images, sounds, primitives): a second
+    on a small one, a dozen seconds on a heavy one. The answer only changes
+    with the file, so it is kept next to the play history and shown at once
+    while nothing has to be read again.
+    """
+    if not memory_dir:
+        return None
+    folder = os.path.join(memory_dir, table_memory_key(table_path))
+    try:
+        with open(os.path.join(folder, "tableinfo.stamp"), "r", encoding="utf-8") as handle:
+            stamp = handle.read().strip()
+        if stamp != table_info_stamp(table_path):
+            return None
+        with open(os.path.join(folder, "tableinfo.json"), "r", encoding="utf-8") as handle:
+            info = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    return info if isinstance(info, dict) else None
+
+
+def remember_table_info(memory_dir, table_path, info):
+    """Keep an engine answer for the next openings of the Infos window."""
+    if not memory_dir or not isinstance(info, dict):
+        return
+    folder = os.path.join(memory_dir, table_memory_key(table_path))
+    json_path = os.path.join(folder, "tableinfo.json")
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(json_path + ".tmp", "w", encoding="utf-8") as handle:
+            json.dump(info, handle, ensure_ascii=False)
+        os.replace(json_path + ".tmp", json_path)
+        with open(os.path.join(folder, "tableinfo.stamp"), "w", encoding="utf-8") as handle:
+            handle.write(table_info_stamp(table_path) + "\n")
+    except OSError:
+        pass
+
+
 # Names of the paths the engine reports, in its own order.
 PATH_LABELS = {
     "table": "Table",
@@ -750,6 +802,18 @@ def format_table_info(info, table_path, error=""):
             lines.append("    %s = %s" % (entry.get("tag", ""), entry.get("value", "")))
     lines.append("")
     lines.extend(format_paths_section(info.get("paths")))
+    return lines
+
+
+def format_table_info_pending(table_path):
+    """First section of the Infos window while the engine reads the table."""
+    lines = [
+        "Table (F12)",
+        "  Lecture de la table par le moteur…",
+        "  (le moteur charge la table entière : quelques secondes sur une grosse table)",
+        "",
+    ]
+    lines.extend(format_paths_section(None))
     return lines
 
 
@@ -1230,20 +1294,27 @@ def run_dialog(
         warn_duplicates(groups)
 
     def show_infos():
-        """F12 information, paths, sessions and saved values of the selected table."""
+        """F12 information, paths, sessions and saved values of the selected table.
+
+        The window opens at once with what is local (play history, saved
+        values, and the engine answer kept from a previous opening); the
+        engine reading, which costs a dozen seconds on a heavy table, runs in
+        the background and fills the first section when it lands.
+        """
         table_path = selected_path()
         if not table_path:
             refresh_status("Sélectionnez une table pour afficher ses infos")
             return
-        refresh_status("Lecture des informations de la table…")
-        if is_future_pinball_table(table_path):
-            details = format_future_pinball_info(table_path)
-        else:
-            info, error = read_table_info(engine, table_path)
-            details = format_table_info(info, table_path, error)
         sessions, source, values = read_memory(memory_dir, table_path)
+        future = is_future_pinball_table(table_path)
+        info = None if future else cached_table_info(memory_dir, table_path)
+        if future:
+            details = format_future_pinball_info(table_path)
+        elif info is not None:
+            details = format_table_info(info, table_path)
+        else:
+            details = format_table_info_pending(table_path)
         text = format_memory_report(table_path, sessions, source, values, extra_lines=details)
-        refresh_status()
 
         window = Gtk.Dialog(
             title="Infos — %s" % os.path.basename(table_path), transient_for=dialog, modal=True
@@ -1267,8 +1338,34 @@ def run_dialog(
         scroller.add(view)
         content.pack_start(scroller, True, True, 0)
         window.show_all()
+
+        if not future and info is None:
+            # The thread only runs the engine; the window is touched from the
+            # GTK thread, in the idle callback, and only while it is alive.
+            alive = {"open": True}
+
+            def filled(info, error):
+                if alive["open"]:
+                    details = format_table_info(info, table_path, error)
+                    view.get_buffer().set_text(
+                        format_memory_report(table_path, sessions, source, values, extra_lines=details)
+                    )
+                    refresh_status()
+                return False
+
+            def read():
+                found, error = read_table_info(engine, table_path)
+                if found is not None:
+                    remember_table_info(memory_dir, table_path, found)
+                GLib.idle_add(filled, found, error)
+
+            window.connect("destroy", lambda _window: alive.update(open=False))
+            refresh_status("Lecture de la table par le moteur…")
+            threading.Thread(target=read, daemon=True).start()
+
         window.run()
         window.destroy()
+        refresh_status()
 
     info_button.connect("clicked", lambda _button: show_infos())
 

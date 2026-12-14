@@ -452,6 +452,13 @@ public:
    // Imports the parts of another table (typically a partial VPZ pack), merging assets by name. Returns the imported parts
    vector<IEditable *> ImportParts(PinTable *const source, PartGroup *const targetGroup);
    HRESULT LoadGameFromFilename(const std::filesystem::path &filename, VPXFileFeedback &feedback);
+   // '-TableInfo' only needs what the table declares about itself: with this set, loading stops
+   // after the table definition (metadata, script and the item counts written with it) instead of
+   // reading every part, image and sound stream of the file. The counts then come from those
+   // declared numbers (see m_loadTemp), so a table that is not fully loaded still reports its
+   // parts / images / sounds / fonts / collections. Only used for '.vpx' / '.vpt' containers:
+   // VPZ packs are read in full.
+   void SetMetadataOnlyLoad(const bool metadataOnly) { m_metadataOnlyLoad = metadataOnly; }
    // Loads a pack through the given deserializer (a decorated one may be used, e.g. to remap asset names on import)
    HRESULT LoadGameFromJSONPack(JSONSerializer::Deserializer &pack, VPXFileFeedback &feedback);
    // Creates a pack reader for importing: with RenameConflict, assets sharing the name of a different
@@ -878,6 +885,7 @@ private:
 
    PinBinary *m_pbTempScreenshot = nullptr; // Holds contents of screenshot image until the image asks for it
    int m_loadTemp[5] = { 0, 0, 0, 0, 0 }; // Used to temporarily store the number of elements loaded for each type (subobjects, sounds, textures, fonts, collections) during loading phase
+   bool m_metadataOnlyLoad = false; // Set by SetMetadataOnlyLoad: stop after the table definition (see TableInfoJson)
 
    vector<PinFont *> m_vfont;
 

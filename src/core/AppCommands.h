@@ -31,7 +31,9 @@ public:
 
 protected:
    explicit TableBasedCommand(const std::filesystem::path& tableFilename);
-   CComObject<PinTable>* LoadTable();
+   // metadataOnly stops the loader after the table definition, for commands that only report
+   // what the table declares about itself ('-TableInfo')
+   CComObject<PinTable>* LoadTable(bool metadataOnly = false);
 
    // Result of the last LoadTable(): S_OK, or the error the loader reported. A
    // damaged container still yields a table, but an empty one.

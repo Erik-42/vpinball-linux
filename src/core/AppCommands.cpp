@@ -75,11 +75,12 @@ TableBasedCommand::TableBasedCommand(const std::filesystem::path& tableFilename)
 {
 }
 
-CComObject<PinTable>* TableBasedCommand::LoadTable()
+CComObject<PinTable>* TableBasedCommand::LoadTable(const bool metadataOnly)
 {
    CComObject<PinTable>* table;
    CComObject<PinTable>::CreateInstance(&table);
    table->AddRef();
+   table->SetMetadataOnlyLoad(metadataOnly);
    VPXFileFeedback feedback;
    m_loadResult = table->LoadGameFromFilename(m_tableFilename, feedback);
    if (FAILED(m_loadResult))
@@ -291,7 +292,9 @@ TableInfoCommand::TableInfoCommand(const std::filesystem::path& tableFilename)
 
 void TableInfoCommand::Execute()
 {
-   CComObject<PinTable>* table = LoadTable();
+   // Reporting what the table declares does not need its images or its sounds: only the table
+   // definition is read, which keeps the command fast on a table of several hundred megabytes.
+   CComObject<PinTable>* table = LoadTable(true);
    const string info = table->TableInfoJson();
    table->Release();
 

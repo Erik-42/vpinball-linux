@@ -1629,6 +1629,16 @@ HRESULT PinTable::LoadGameFromVPXStorage(VPXFileFeedback &feedback)
 
          PLOGI << "PinTable Data loaded"; // For profiling
 
+         if (m_metadataOnlyLoad)
+         {
+            // Everything the table declares about itself is in, and the counts of its items are
+            // the ones written with the table definition: reading the parts, images and sounds
+            // would only cost the whole file (hundreds of megabytes on a large table) to report
+            // the same information.
+            PLOGI << "Table loaded (metadata only)";
+            return hr;
+         }
+
          std::atomic_int nLoadedItems = 0;
 
          // Legacy: Up to file version 1000 the game items and the collections are part of the table
@@ -5361,11 +5371,17 @@ string PinTable::TableInfoJson() const
    json.Key("revision").Value(static_cast<int>(m_numTimesSaved));
    json.Key("screenshot").Value(m_screenShot);
    json.Key("counts").BeginObject();
-   json.Key("parts").Value(static_cast<size_t>(m_vedit.size()));
-   json.Key("images").Value(static_cast<size_t>(m_vimage.size()));
-   json.Key("sounds").Value(static_cast<size_t>(m_vsound.size()));
-   json.Key("fonts").Value(static_cast<size_t>(m_vfont.size()));
-   json.Key("collections").Value(static_cast<size_t>(GetCollections().size()));
+   // A metadata only load (see SetMetadataOnlyLoad) does not read the items: their number is
+   // the one the table definition declares, in the order subobjects, sounds, textures, fonts
+   // and collections.
+   const auto count = [this](const size_t loaded, const int declared) {
+      return m_metadataOnlyLoad ? static_cast<size_t>(std::max(declared, 0)) : loaded;
+   };
+   json.Key("parts").Value(count(m_vedit.size(), m_loadTemp[0]));
+   json.Key("images").Value(count(m_vimage.size(), m_loadTemp[2]));
+   json.Key("sounds").Value(count(m_vsound.size(), m_loadTemp[1]));
+   json.Key("fonts").Value(count(m_vfont.size(), m_loadTemp[3]));
+   json.Key("collections").Value(count(GetCollections().size(), m_loadTemp[4]));
    json.EndObject();
    json.Key("scriptLines").Value(scriptLines);
    json.Key("customInfo").RawValue(custom.Str());
