@@ -115,6 +115,11 @@ shopt -u nullglob
 echo "Copie assets / scripts / plugins / docs / music / tables..."
 sudo mkdir -p "${LIB_DIR}/assets" "${LIB_DIR}/scripts"
 sudo cp -a "${ASSETS_SRC}/." "${LIB_DIR}/assets/"
+# Logo of the help window: it comes from the repository assets, not the engine's
+if [[ -f "${SCRIPT_DIR}/assets/img/logo/vpinball-linux-logo.png" ]]; then
+   sudo install -Dm644 "${SCRIPT_DIR}/assets/img/logo/vpinball-linux-logo.png" \
+      "${LIB_DIR}/assets/img/logo/vpinball-linux-logo.png"
+fi
 if compgen -G "${SCRIPTS_SRC}/*.vbs" >/dev/null; then
    sudo cp -a "${SCRIPTS_SRC}/"*.vbs "${LIB_DIR}/scripts/"
 else

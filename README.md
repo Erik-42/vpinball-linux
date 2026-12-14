@@ -223,7 +223,12 @@ favorites, sorting, duplicates and the play history.
 
 The help window shown at start-up has three buttons at the bottom:
 **Continuer**, **Éditeur** (`vpinball -LiveEdit`), **Quitter**
-(`scripts/vpinball-help.py`). `vpinball-play --help` still prints the text.
+(`scripts/vpinball-help.py`). It is laid out like a playfield: a header with the
+logo and a row of inserts, each part of the help as a card, numbered steps on
+amber insert badges and the key bindings as key caps. The palette follows the
+desktop theme (indigo cabinet in a dark theme, cream playfield in a light one);
+`VPINBALL_HELP_THEME=dark|light` forces one. `vpinball-play --help` still
+prints the text as plain text.
 
 In the editor, **Tools → Manage Plugins…** lists the plugins found at start-up
 (name, id, version, author, library, loaded state). Unchecking one unloads it

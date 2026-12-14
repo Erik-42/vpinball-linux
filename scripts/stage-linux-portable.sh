@@ -82,6 +82,11 @@ shopt -u nullglob
 
 mkdir -p "${OUT_DIR}/assets" "${OUT_DIR}/scripts" "${OUT_DIR}/docs" "${OUT_DIR}/tables" "${OUT_DIR}/plugins" "${OUT_DIR}/music"
 cp -a "${ASSETS_SRC}/." "${OUT_DIR}/assets/"
+# Logo of the help window: it comes from the repository assets, not the engine's
+if [[ -f "${ROOT}/assets/img/logo/vpinball-linux-logo.png" ]]; then
+   install -Dm644 "${ROOT}/assets/img/logo/vpinball-linux-logo.png" \
+      "${OUT_DIR}/assets/img/logo/vpinball-linux-logo.png"
+fi
 # VBS table scripts only (needed by Controller.vbs / VPM tables)
 if compgen -G "${SCRIPTS_SRC}/*.vbs" >/dev/null; then
    cp -a "${SCRIPTS_SRC}/"*.vbs "${OUT_DIR}/scripts/"
