@@ -25,11 +25,16 @@ CHOISIR UNE TABLE
 9. « Aide » rouvre cette fenêtre ; Continuer revient à la liste,
    Éditeur ouvre l'éditeur, Quitter ferme tout.
 10. Le menu « Tri » classe la liste : Défaut, Nom A→Z / Z→A, date du
-    fichier (récent / ancien), dernière partie, nombre de parties, ou
-    année du flipper (ancien / récent). L'année est lue entre
+    fichier (récent / ancien), dernière partie, nombre de parties,
+    année du flipper (ancien / récent), highscore ou joueur. Un clic
+    sur le nom d'une colonne (Table, Highscore, Joueur) trie par cette
+    colonne en croissant, une deuxième fois en décroissant, une
+    troisième fois remet l'ordre par défaut ; la flèche ↑ / ↓ de
+    l'en-tête indique l'ordre en cours. L'année est lue entre
     parenthèses dans le nom du fichier, par exemple
-    « Attack from Mars (Bally 1995).vpx » → 1995 ; les tables sans année
-    passent à la fin. Les favorites restent toujours en tête.
+    « Attack from Mars (Bally 1995).vpx » → 1995 ; les tables sans
+    année, sans score ou sans joueur passent à la fin. Les favorites
+    restent toujours en tête.
 
 DOUBLONS
 --------

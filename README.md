@@ -144,9 +144,15 @@ immediately.
   the table file), **Dernière partie** / **Nb parties** (from the play
   history), **Flipper ancien** / **Flipper récent** (year of the real machine,
   read between parentheses in the name: `Attack from Mars (Bally 1995).vpx` →
-  1995; tables without a year go last). Favorites always stay on top, and the
-  choice is remembered in `~/.local/share/VPinballX/table-sort.txt`
-  (`VPINBALL_TABLE_SORT`).
+  1995; tables without a year go last) and **Highscore ↑ / ↓** / **Joueur
+  A→Z / Z→A** (the score and the player name the table saved). Favorites
+  always stay on top, tables with nothing saved for the chosen column go
+  last, and the choice is remembered in
+  `~/.local/share/VPinballX/table-sort.txt` (`VPINBALL_TABLE_SORT`).
+  A click on a column header (**Table**, **Highscore**, **Joueur**) orders the
+  list by that column: ascending first, then descending, then back to
+  **Défaut**; the ↑ / ↓ arrow in the header shows where it stands and the
+  **Tri** menu follows. The star column is not sortable.
 - **Highscore** / **Joueur** show the best score the table saved through
   `SaveValue` and the name stored with it, read from the copy the launcher
   keeps next to the play history (filled from the table's `user/VPReg.ini` the

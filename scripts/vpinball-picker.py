@@ -91,9 +91,15 @@ SORT_MODES = [
     ("games", "Nb parties"),
     ("year-asc", "Flipper ancien"),
     ("year-desc", "Flipper récent"),
+    ("score-asc", "Highscore ↑"),
+    ("score-desc", "Highscore ↓"),
+    ("player-asc", "Joueur A→Z"),
+    ("player-desc", "Joueur Z→A"),
 ]
 DEFAULT_SORT = "default"
-# Newest / most played first for these ones.
+# Newest / most played first for these ones. The score, player and year orders
+# carry their direction in their key, so tables without a value stay last in
+# both directions.
 SORT_REVERSED = {"name-desc", "date-desc", "played", "games"}
 
 
@@ -104,6 +110,21 @@ def normalize(text):
     """Lowercase and drop accents so "Bumper" matches "Búmper"."""
     decomposed = unicodedata.normalize("NFKD", text)
     return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
+
+
+class Descending:
+    """Sort key that reverses text order, to keep missing values last."""
+
+    __slots__ = ("value",)
+
+    def __init__(self, value):
+        self.value = value
+
+    def __eq__(self, other):
+        return isinstance(other, Descending) and self.value == other.value
+
+    def __lt__(self, other):
+        return other.value < self.value
 
 
 # Keys used by tables to save their scores and the name of the player through
@@ -915,6 +936,10 @@ def run_dialog(
     renderer = Gtk.CellRendererText()
     column = Gtk.TreeViewColumn("Table", renderer, text=1)
     column.set_expand(True)
+    table_header = Gtk.Label(label="Table")
+    table_header.set_tooltip_text("Nom de la table")
+    column.set_widget(table_header)
+    table_header.show()
     tree.append_column(column)
 
     # Best score the table saved through SaveValue, and the name stored with it
@@ -937,6 +962,19 @@ def run_dialog(
     player_column.set_widget(player_header)
     player_header.show()
     tree.append_column(player_column)
+
+    # A click on a header orders the list by that column: ascending, then
+    # descending, then back to the order the launcher handed us.
+    header_targets = [
+        (column, table_header, "Table", "name", "name-desc"),
+        (score_column, score_header, "Highscore", "score-asc", "score-desc"),
+        (player_column, player_header, "Joueur", "player-asc", "player-desc"),
+    ]
+    for header_column, header_label, header_text, _up, _down in header_targets:
+        header_column.set_clickable(True)
+        header_label.set_tooltip_text(
+            "%s — clic : croissant, décroissant, puis ordre par défaut" % header_label.get_text()
+        )
 
     selection = tree.get_selection()
     selection.set_mode(Gtk.SelectionMode.SINGLE)
@@ -1005,6 +1043,19 @@ def run_dialog(
             if year == 0:
                 return (1, 0)
             return (0, year if mode == "year-asc" else -year)
+        if mode in ("score-asc", "score-desc"):
+            score = table_score(table_path)[0]
+            # Tables that saved no score stay at the end of the list
+            if score is None:
+                return (1, 0)
+            return (0, score if mode == "score-asc" else -score)
+        if mode in ("player-asc", "player-desc"):
+            player = table_score(table_path)[1]
+            # Tables without a player name stay at the end of the list
+            if not player:
+                return (1, Descending(""))
+            player_key = normalize(player)
+            return (0, player_key if mode == "player-asc" else Descending(player_key))
         return (normalize(row[0]),)
 
     def ordered_rows():
@@ -1050,18 +1101,49 @@ def run_dialog(
         filtered.refilter()
         refresh_status()
 
+    def update_headers():
+        """Arrow in the header of the column that orders the list."""
+        for _column, header_label, header_text, up, down in header_targets:
+            mode = state["sort"]
+            arrow = " ↑" if mode == up else (" ↓" if mode == down else "")
+            header_label.set_text(header_text + arrow)
+
+    def set_sort(mode):
+        if mode not in {sort_id for sort_id, _label in SORT_MODES}:
+            mode = DEFAULT_SORT
+        state["sort"] = mode
+        if sort_path:
+            save_lines(sort_path, [mode])
+        # Same order in the « Tri » menu; its handler sees the state is already
+        # set and stops there, so nothing is rebuilt twice.
+        sort_combo.set_active_id(mode)
+        update_headers()
+        rebuild()
+        select_first_visible()
+
+    def set_sort_from_header(up, down):
+        """Click on a column header: ascending, descending, then default."""
+        if state["sort"] == up:
+            set_sort(down)
+        elif state["sort"] == down:
+            set_sort(DEFAULT_SORT)
+        else:
+            set_sort(up)
+
     def on_sort_changed(combo):
         mode = combo.get_active_id() or DEFAULT_SORT
         if mode == state["sort"]:
             return
-        state["sort"] = mode
-        if sort_path:
-            save_lines(sort_path, [mode])
-        rebuild()
-        select_first_visible()
+        set_sort(mode)
+
+    for header_column, _label, _text, up_mode, down_mode in header_targets:
+        header_column.connect(
+            "clicked", lambda _column, up=up_mode, down=down_mode: set_sort_from_header(up, down)
+        )
 
     sort_combo.set_active_id(state["sort"])
     sort_combo.connect("changed", on_sort_changed)
+    update_headers()
 
     def warn_duplicates(groups):
         """List the tables that look like copies of each other."""

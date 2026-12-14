@@ -171,8 +171,11 @@ CHOISIR UNE TABLE
 13. Le bouton « Aide » de la liste rouvre cette fenêtre ; Continuer
     revient aux tables, Éditeur ouvre l'éditeur, Quitter ferme tout.
 14. Le menu « Tri » classe la liste : Défaut, Nom A→Z / Z→A, date du
-    fichier, dernière partie ou nombre de parties ; les favorites
-    restent en tête.
+    fichier, dernière partie, nombre de parties, année du flipper,
+    highscore ou joueur. Un clic sur le nom d'une colonne trie par
+    cette colonne (croissant, puis décroissant, puis ordre par défaut) ;
+    la flèche de l'en-tête dit où on en est. Les favorites restent en
+    tête, les tables sans valeur passent à la fin.
 15. Si le ROM PinMAME de la table manque (~/.pinmame/roms), une fenêtre le
     signale avant de lancer : installez le .zip, ou lancez quand même
     (PinMAME démarre sans ROM et le moteur plante).
