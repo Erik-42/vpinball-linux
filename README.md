@@ -121,13 +121,14 @@ the same script error on every timer tick. Both answers are cached per table in
 `~/.local/share/VPinballX/table-roms.tsv`.
 
 The picker lists known tables next to a search field, with a star column for
-favorites, the **Highscore** and **Joueur** columns, the **★ Favoris** and
-**Infos** buttons and the sort menu **Tri** above the list, and the buttons
-**Aide**, **Quitter**, **Dossier…**, **Favori**, **Doublons**, **Retirer**,
-**Autres fichiers**, **Jouer** below it.
+favorites, a **Type** column (**FP** for a Future Pinball table, **VPX** for a
+Visual Pinball one), the **Highscore** and **Joueur** columns, the **★ Favoris**
+and **Infos** buttons and the type and sort menus above the list, and the
+buttons **Aide**, **Quitter**, **Dossier…**, **Favori**, **Doublons**,
+**Retirer**, **Autres fichiers**, **Jouer** below it.
 It uses a GTK3 dialog (`scripts/vpinball-picker.py`, needs `python3-gi`) and
 falls back to `yad` or `zenity` (without favorites, removal, memory, sorting,
-help or folder import).
+type filter, help or folder import).
 The list handed to the picker is built once per run and reused while the state
 files stay the same (folder added, table removed, favorite toggled, file opened
 through **Autres fichiers**), so the list comes back at once after a game: no
@@ -139,6 +140,12 @@ be shown when the table closes (~0.1 s). The row of the table you just played
 is read again at that moment, so a new highscore or game count shows up
 immediately.
 
+- **Type** marks the kind of every table: **FP** in amber for a Future Pinball
+  table, **VPX** in grey for a Visual Pinball one. The menu next to
+  **★ Favoris** keeps a single kind: **Toutes**, **Visual Pinball** or
+  **Future Pinball**; it works together with the search field and the
+  favorites filter, and the status bar counts what is left. The choice is not
+  remembered between runs.
 - **Tri** orders the list: **Défaut** (order handed by the launcher),
   **Nom A→Z**, **Nom Z→A**, **Fichier récent** / **Fichier ancien** (date of
   the table file), **Dernière partie** / **Nb parties** (from the play
@@ -208,11 +215,11 @@ immediately.
 ### Future Pinball tables
 
 `.fpt` tables are not Visual Pinball tables: the picker lists them like the
-others (`Super Spin (1977 Gottlieb) / Super Spin.fpt`) and the launcher hands
-them to Future Pinball itself, under Wine, with `/open <table> /play`. The
-Visual Pinball engine is never asked to open them, and they are not copied to
-`~/.local/share` so the folders the game expects stay intact. Add the
-`Tables Future Pinball` folder with **Dossier…**.
+others (`Super Spin (1977 Gottlieb) / Super Spin.fpt`), flagged **FP** in its
+**Type** column, and the launcher hands them to Future Pinball itself, under
+Wine, with `/open <table> /play`. The Visual Pinball engine is never asked to
+open them, and they are not copied to `~/.local/share` so the folders the game
+expects stay intact. Add the `Tables Future Pinball` folder with **Dossier…**.
 
 Future Pinball is searched in the table folder and in the folders above it
 (usually `<root>/Future Pinball/Future Pinball.exe`, next to the tables). Point

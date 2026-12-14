@@ -146,7 +146,9 @@ Visual Pinball X — Aide rapide
 
 CHOISIR UNE TABLE
 1. Une liste propose les tables fournies avec VPX.
-2. Le champ de recherche, à côté de « Tables », filtre la liste au fil de la frappe.
+2. Le champ de recherche, à côté de « Tables », filtre la liste au fil de la frappe ;
+   le menu de type ne garde que les tables Visual Pinball ou Future Pinball, et la
+   colonne « Type » marque les tables Future Pinball (FP).
 3. Sélectionnez une table puis « Jouer » (ou double-clic).
 4. Le bouton « Autres fichiers » ouvre un .vpx / .vpz / .vpt ou un .fpt
    hors de la liste.

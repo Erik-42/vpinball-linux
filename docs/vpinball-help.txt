@@ -7,24 +7,28 @@ CHOISIR UNE TABLE
    et celles des dossiers ajoutés.
 2. Le champ de recherche, à côté de « Tables », filtre la liste au fil
    de la frappe (accents ignorés).
-3. Sélectionnez une table puis « Jouer » (ou double-clic / Entrée).
-4. « Autres fichiers » ouvre un .vpx / .vpz hors de la liste ; le
+3. Le menu de type, à côté de « ★ Favoris », ne montre qu'une sorte de
+   table : Toutes, Visual Pinball ou Future Pinball. La colonne « Type »
+   marque chaque table : FP pour une table Future Pinball (jouée par
+   Future Pinball sous Wine), VPX pour une table Visual Pinball.
+4. Sélectionnez une table puis « Jouer » (ou double-clic / Entrée).
+5. « Autres fichiers » ouvre un .vpx / .vpz hors de la liste ; le
    sélecteur se rouvre dans le dernier dossier utilisé.
-5. « Dossier… » ajoute toutes les tables d'un dossier (récursif, cache/
+6. « Dossier… » ajoute toutes les tables d'un dossier (récursif, cache/
    ignoré) ; les nouvelles tables de ce dossier apparaissent ensuite.
-6. « Favori » (ou un clic sur l'étoile) marque la table sélectionnée ;
+7. « Favori » (ou un clic sur l'étoile) marque la table sélectionnée ;
    les favorites passent en tête et le filtre « ★ Favoris » ne montre
    qu'elles.
-7. « Retirer » (ou la touche Suppr) demande confirmation : « Retirer
+8. « Retirer » (ou la touche Suppr) demande confirmation : « Retirer
    de la liste » cache la table pour les prochains lancements (elle
    revient si vous la rouvrez par « Autres fichiers »), « Supprimer
    du disque » efface le fichier de la table après une seconde
    confirmation. La backglass, le pack PUP et les valeurs
    enregistrées restent.
-8. « Quitter » ou Échap ferme la liste sans rien lancer.
-9. « Aide » rouvre cette fenêtre ; Continuer revient à la liste,
-   Éditeur ouvre l'éditeur, Quitter ferme tout.
-10. Le menu « Tri » classe la liste : Défaut, Nom A→Z / Z→A, date du
+9. « Quitter » ou Échap ferme la liste sans rien lancer.
+10. « Aide » rouvre cette fenêtre ; Continuer revient à la liste,
+    Éditeur ouvre l'éditeur, Quitter ferme tout.
+11. Le menu « Tri » classe la liste : Défaut, Nom A→Z / Z→A, date du
     fichier (récent / ancien), dernière partie, nombre de parties,
     année du flipper (ancien / récent), highscore ou joueur. Un clic
     sur le nom d'une colonne (Table, Highscore, Joueur) trie par cette
@@ -58,10 +62,18 @@ HIGHSCORE ET JOUEUR
 
 MÉMOIRE
 -------
-  Le bouton « Infos » affiche ce que la table a retenu : nombre de
-  parties, dernière partie, temps de jeu total et moyen, dernières
-  sessions, et les valeurs enregistrées par la table (crédits, high
-  scores…) via SaveValue.
+  Le bouton « Infos » affiche d'abord la table elle-même : les
+  informations du menu F12 en jeu (nom, auteur, version, date de sortie,
+  email, site, description, règles, date d'enregistrement et révision,
+  capture, nombre d'éléments, lignes de script, informations
+  personnalisées), puis les chemins qui la concernent (table, dossier,
+  réglages .ini, user/VPReg.ini, backglass .directb2s, pack pupvideos,
+  rapport .md), marqués « (absent) » quand ils n'existent pas.
+
+  Il affiche ensuite ce que la table a retenu : nombre de parties,
+  dernière partie, temps de jeu total et moyen, dernières sessions, et
+  les valeurs enregistrées par la table (crédits, high scores…) via
+  SaveValue.
 
   Les parties sont journalisées par vpinball-play dans
   ~/.local/share/VPinballX/table-memory/ (un dossier par table) avec une
@@ -71,6 +83,22 @@ MÉMOIRE
 Astuce : placez vos tables dans un dossier dédié, par exemple :
   ~/Documents/VPinball/Tables/
 puis ajoutez-le avec « Dossier… ».
+
+TABLES FUTURE PINBALL (.fpt)
+----------------------------
+  Les tables .fpt ne sont pas lues par le moteur Visual Pinball : le
+  lanceur démarre Future Pinball à leur place, sous Wine, avec
+  « /open <table> /play ». Ajoutez le dossier « Tables Future Pinball »
+  avec « Dossier… » : chaque table y garde le nom de son dossier
+  (machine + année).
+  Future Pinball est cherché dans le dossier de la table et les dossiers
+  au-dessus (à côté de « Tables Future Pinball »). Sinon :
+    VPINBALL_FP_EXE="/chemin/Future Pinball.exe"
+    VPINBALL_FP_WINE=wine    # autre binaire Wine
+  Ces tables apparaissent aussi dans le tri, les favoris et la mémoire.
+  Elles portent la marque FP dans la colonne « Type » de la liste, et le
+  menu de type (Toutes / Visual Pinball / Future Pinball) ne montre qu'un
+  genre à la fois.
 
 TOUCHES PAR DÉFAUT — JEU
 ------------------------
@@ -136,3 +164,14 @@ TABLE DÉMO (exampleTable)
   (menu des applications : « Visual Pinball X Editor »)
 
 Les touches sont modifiables dans les réglages en jeu (F12).
+
+PUP / PINUP SYSTEM
+------------------
+  Le lecteur PUP est natif (plugins/pup) ; ses packs viennent du paquet
+  officiel PinUP System :
+    ./scripts/install-pinup-system.sh
+  Il télécharge le paquet, range les packs dans plugins/PinUPSystem/PUPVideos
+  et règle le plugin (F12 → Plugins → PUP).
+  Guide amont :
+  https://www.nailbuster.com/wikipinup/doku.php?id=pinup_player_install
+  Détails : docs/LINUX_WINDOWS_BRIDGES.md

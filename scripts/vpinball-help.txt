@@ -7,30 +7,38 @@ CHOISIR UNE TABLE
    et celles des dossiers ajoutés.
 2. Le champ de recherche, à côté de « Tables », filtre la liste au fil
    de la frappe (accents ignorés).
-3. Sélectionnez une table puis « Jouer » (ou double-clic / Entrée).
-4. « Autres fichiers » ouvre un .vpx / .vpz / .vpt (Visual Pinball) ou un
-   .fpt (Future Pinball) hors de la liste ; le sélecteur se rouvre dans le
-   dernier dossier utilisé.
-5. « Dossier… » ajoute toutes les tables d'un dossier (récursif, cache/
+3. Le menu de type, à côté de « ★ Favoris », ne montre qu'une sorte de
+   table : Toutes, Visual Pinball ou Future Pinball. La colonne « Type »
+   marque chaque table : FP pour une table Future Pinball (jouée par
+   Future Pinball sous Wine), VPX pour une table Visual Pinball.
+4. Sélectionnez une table puis « Jouer » (ou double-clic / Entrée).
+5. « Autres fichiers » ouvre un .vpx / .vpz hors de la liste ; le
+   sélecteur se rouvre dans le dernier dossier utilisé.
+6. « Dossier… » ajoute toutes les tables d'un dossier (récursif, cache/
    ignoré) ; les nouvelles tables de ce dossier apparaissent ensuite.
-6. « Favori » (ou un clic sur l'étoile) marque la table sélectionnée ;
+7. « Favori » (ou un clic sur l'étoile) marque la table sélectionnée ;
    les favorites passent en tête et le filtre « ★ Favoris » ne montre
    qu'elles.
-7. « Retirer » (ou la touche Suppr) demande confirmation : « Retirer
+8. « Retirer » (ou la touche Suppr) demande confirmation : « Retirer
    de la liste » cache la table pour les prochains lancements (elle
    revient si vous la rouvrez par « Autres fichiers »), « Supprimer
    du disque » efface le fichier de la table après une seconde
    confirmation. La backglass, le pack PUP et les valeurs
    enregistrées restent.
-8. « Quitter » ou Échap ferme la liste sans rien lancer.
-9. « Aide » rouvre cette fenêtre ; Continuer revient à la liste,
-   Éditeur ouvre l'éditeur, Quitter ferme tout.
-10. Le menu « Tri » classe la liste : Défaut, Nom A→Z / Z→A, date du
-    fichier (récent / ancien), dernière partie, nombre de parties, ou
-    année du flipper (ancien / récent). L'année est lue entre
+9. « Quitter » ou Échap ferme la liste sans rien lancer.
+10. « Aide » rouvre cette fenêtre ; Continuer revient à la liste,
+    Éditeur ouvre l'éditeur, Quitter ferme tout.
+11. Le menu « Tri » classe la liste : Défaut, Nom A→Z / Z→A, date du
+    fichier (récent / ancien), dernière partie, nombre de parties,
+    année du flipper (ancien / récent), highscore ou joueur. Un clic
+    sur le nom d'une colonne (Table, Highscore, Joueur) trie par cette
+    colonne en croissant, une deuxième fois en décroissant, une
+    troisième fois remet l'ordre par défaut ; la flèche ↑ / ↓ de
+    l'en-tête indique l'ordre en cours. L'année est lue entre
     parenthèses dans le nom du fichier, par exemple
-    « Attack from Mars (Bally 1995).vpx » → 1995 ; les tables sans année
-    passent à la fin. Les favorites restent toujours en tête.
+    « Attack from Mars (Bally 1995).vpx » → 1995 ; les tables sans
+    année, sans score ou sans joueur passent à la fin. Les favorites
+    restent toujours en tête.
 
 DOUBLONS
 --------
@@ -88,6 +96,9 @@ TABLES FUTURE PINBALL (.fpt)
     VPINBALL_FP_EXE="/chemin/Future Pinball.exe"
     VPINBALL_FP_WINE=wine    # autre binaire Wine
   Ces tables apparaissent aussi dans le tri, les favoris et la mémoire.
+  Elles portent la marque FP dans la colonne « Type » de la liste, et le
+  menu de type (Toutes / Visual Pinball / Future Pinball) ne montre qu'un
+  genre à la fois.
 
 TOUCHES PAR DÉFAUT — JEU
 ------------------------

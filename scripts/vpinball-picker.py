@@ -3,9 +3,10 @@
 """Table picker for vpinball-play.
 
 A small GTK3 dialog: a search field next to the "Tables" label, a favorites
-filter, the list of known tables (favorites first, star column to toggle), and
-the buttons Quitter / Dossier… / Favori / Doublons / Retirer / Autres fichiers
-/ Jouer.
+filter and a type filter (Visual Pinball / Future Pinball), the list of known
+tables (favorites first, star column to toggle, a "Type" column marking the
+Future Pinball ones), and the buttons Quitter / Dossier… / Favori / Doublons /
+Retirer / Autres fichiers / Jouer.
 
 Used by scripts/vpinball-play.sh when PyGObject is available; yad and zenity
 remain as fallbacks (without favorites/folder import).
@@ -101,6 +102,19 @@ DEFAULT_SORT = "default"
 # carry their direction in their key, so tables without a value stay last in
 # both directions.
 SORT_REVERSED = {"name-desc", "date-desc", "played", "games"}
+
+# Type of a table, shown in the "Type" column and offered by the filter above
+# the list: Future Pinball tables are played by Future Pinball itself (under
+# Wine), the Visual Pinball engine cannot read them.
+KIND_FILTERS = [
+    ("all", "Toutes"),
+    ("vp", "Visual Pinball"),
+    ("fp", "Future Pinball"),
+]
+KIND_MARKUP = {
+    "vp": '<span size="small" foreground="#8b8b99">VPX</span>',
+    "fp": '<span size="small" weight="bold" foreground="#e0a020">FP</span>',
+}
 
 
 # ---------------------------------------------------------------- utilities
@@ -838,6 +852,7 @@ def run_dialog(
         "reported_duplicates": set(),
         "query": "",
         "only_favorites": False,
+        "kind": "all",
         "sort": sort_mode,
         "mtime": {},
         "stats": {},
@@ -887,6 +902,15 @@ def run_dialog(
     fav_filter.set_tooltip_text("N'afficher que les tables favorites")
     header.pack_start(fav_filter, False, False, 0)
 
+    kind_filter = Gtk.ComboBoxText()
+    for kind_id, kind_label in KIND_FILTERS:
+        kind_filter.append(kind_id, kind_label)
+    kind_filter.set_active_id("all")
+    kind_filter.set_tooltip_text(
+        "N'afficher que les tables Visual Pinball, que les tables Future Pinball, ou toutes"
+    )
+    header.pack_start(kind_filter, False, False, 0)
+
     info_button = Gtk.Button(label="Infos")
     info_button.set_tooltip_text(
         "Informations F12 et chemins de la table, parties jouées, crédits et scores"
@@ -904,12 +928,15 @@ def run_dialog(
     header.pack_start(sort_combo, False, False, 0)
     area.pack_start(header, False, False, 0)
 
-    # star, display, path, normalized display, favorite, star markup, highscore, player
-    store = Gtk.ListStore(str, str, str, str, bool, str, str, str)
+    # star, display, path, normalized display, favorite, star markup, highscore,
+    # player, kind, kind markup
+    store = Gtk.ListStore(str, str, str, str, bool, str, str, str, str, str)
     filtered = store.filter_new()
 
     def is_visible(row):
         if state["only_favorites"] and not row[4]:
+            return False
+        if state["kind"] != "all" and row[8] != state["kind"]:
             return False
         needle = state["query"]
         return not needle or needle in row[3]
@@ -932,6 +959,22 @@ def run_dialog(
     star_column.set_widget(star_header)
     star_header.show()
     tree.append_column(star_column)
+
+    # Mark of the table type: a Future Pinball table is not read by the engine,
+    # so it is flagged in the list like the favorites are starred.
+    kind_renderer = Gtk.CellRendererText()
+    kind_renderer.set_property("xalign", 0.5)
+    kind_column = Gtk.TreeViewColumn("Type", kind_renderer, markup=9)
+    kind_column.set_min_width(48)
+    kind_header = Gtk.Label(label="Type")
+    kind_header.set_xalign(0.5)
+    kind_header.set_tooltip_text(
+        "FP : table Future Pinball (jouée par Future Pinball sous Wine) — "
+        "VPX : table Visual Pinball"
+    )
+    kind_column.set_widget(kind_header)
+    kind_header.show()
+    tree.append_column(kind_column)
 
     renderer = Gtk.CellRendererText()
     column = Gtk.TreeViewColumn("Table", renderer, text=1)
@@ -1088,6 +1131,7 @@ def run_dialog(
                 label = "%s — %s" % (display, os.path.basename(os.path.dirname(table_path)))
             is_fav = os.path.abspath(table_path) in state["favorites"]
             score, player = table_score(table_path)
+            kind = "fp" if is_future_pinball_table(table_path) else "vp"
             store.append([
                 STAR_ON if is_fav else STAR_OFF,
                 label,
@@ -1097,6 +1141,8 @@ def run_dialog(
                 STAR_MARKUP % (STAR_ON if is_fav else STAR_OFF),
                 format_score(score),
                 player or "—",
+                kind,
+                KIND_MARKUP[kind],
             ])
         filtered.refilter()
         refresh_status()
@@ -1454,6 +1500,14 @@ def run_dialog(
         select_first_visible()
 
     fav_filter.connect("toggled", on_fav_filter_toggled)
+
+    def on_kind_filter_changed(_combo):
+        state["kind"] = kind_filter.get_active_id() or "all"
+        filtered.refilter()
+        refresh_status()
+        select_first_visible()
+
+    kind_filter.connect("changed", on_kind_filter_changed)
 
     def on_button_press(_tree, event):
         if event.button != 1:
